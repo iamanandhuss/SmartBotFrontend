@@ -193,15 +193,15 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="p-6 md:p-8">
+        <div className="p-4 sm:p-6 md:p-8">
           {authMethod === 'telegram' ? (
-            <div className="space-y-6">
+            <div className="space-y-5 sm:space-y-6">
               {/* Option 1: 1-Click Login for Linked Employees */}
               {linkedEmployees.length > 0 && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                      ⚡ Quick 1-Click Login (Linked Profiles)
+                    <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-500">
+                      ⚡ Quick 1-Click Login
                     </span>
                     <span className="text-[11px] text-brand-600 bg-brand-50 font-medium px-2 py-0.5 rounded-full">
                       User-Wise
@@ -214,22 +214,22 @@ export default function LoginPage() {
                         type="button"
                         onClick={() => handleQuickLogin(emp)}
                         disabled={isLoading}
-                        className="flex items-center justify-between p-3 rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50/70 to-indigo-50/50 hover:from-sky-100 hover:to-indigo-100 transition-all text-left group"
+                        className="flex items-center justify-between gap-2 p-3 rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50/70 to-indigo-50/50 hover:from-sky-100 hover:to-indigo-100 transition-all text-left group"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-full bg-sky-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-full bg-sky-600 text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
                             {emp.name.charAt(0).toUpperCase()}
                           </div>
-                          <div>
-                            <p className="text-sm font-semibold text-gray-900 group-hover:text-brand-700">
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-gray-900 group-hover:text-brand-700 truncate">
                               {emp.name}
                             </p>
-                            <p className="text-xs text-gray-500">
+                            <p className="text-xs text-gray-500 truncate">
                               {emp.employeeCode} {emp.telegramUsername ? `• @${emp.telegramUsername}` : ''} • ID: {emp.telegramId}
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1 text-xs font-medium text-sky-700 group-hover:translate-x-0.5 transition-transform">
+                        <div className="flex items-center gap-1 text-xs font-medium text-sky-700 shrink-0 group-hover:translate-x-0.5 transition-transform">
                           <span>Log in</span>
                           <ArrowRight size={14} />
                         </div>

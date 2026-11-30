@@ -272,3 +272,24 @@ export interface PayrollSummaryItem {
   scheduledHours: number;
   payableHours: number;
 }
+
+export type PresenceStatusType = 'WORKING_NOW' | 'ON_BREAK' | 'DAY_COMPLETED' | 'ON_LEAVE' | 'NOT_IN_YET';
+
+export interface MobileHomeResponse {
+  todayDate: string;
+  serverTime: string;
+  employee: Employee;
+  todayRecord: AttendanceRecord | null;
+  presenceStatus: PresenceStatusType;
+  todayEvents: AttendanceEvent[];
+  recentRecords: AttendanceRecord[];
+  punctuality: PunctualityStats;
+  pendingRegularizationsCount: number;
+  pendingLeavesCount: number;
+}
+
+export interface PunchResponse {
+  event: AttendanceEvent;
+  todayRecord: AttendanceRecord | null;
+  presenceStatus: PresenceStatusType;
+}

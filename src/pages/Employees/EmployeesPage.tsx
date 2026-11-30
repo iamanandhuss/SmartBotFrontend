@@ -244,16 +244,16 @@ export default function EmployeesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Employees & Work Schedules</h1>
-          <p className="text-sm text-gray-500">
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Employees & Work Schedules</h1>
+          <p className="text-xs sm:text-sm text-gray-500">
             Configure employee profiles, Telegram accounts, and regular Time In / Time Out schedules
           </p>
         </div>
         <button
           onClick={() => setShowAddModal(true)}
-          className="btn-primary flex items-center gap-2"
+          className="btn-primary flex items-center justify-center gap-2 w-full sm:w-auto text-sm"
         >
           <PlusCircle size={16} />
           Add Employee
@@ -274,7 +274,7 @@ export default function EmployeesPage() {
             />
           </div>
           <select
-            className="input w-auto"
+            className="input w-full sm:w-auto"
             value={isActive}
             onChange={(e) => setIsActive(e.target.value)}
           >
@@ -284,87 +284,151 @@ export default function EmployeesPage() {
         </div>
       </div>
 
-      {/* Table */}
+      {/* List / Table */}
       <div className="card p-0 overflow-hidden">
         {isLoading ? (
           <div className="text-center py-16 text-gray-400">Loading employees...</div>
         ) : employees.length === 0 ? (
           <div className="text-center py-16 text-gray-400">No employees found.</div>
         ) : (
-          <table className="min-w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-100">
-              <tr>
-                {['Code', 'Name', 'Department', 'Telegram ID', 'Regular Time In / Out', 'Status', 'Actions'].map((h) => (
-                  <th key={h} className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
+          <>
+            {/* Mobile Cards (< md) */}
+            <div className="md:hidden divide-y divide-gray-100">
               {employees.map((emp) => (
-                <tr key={emp.id} className="hover:bg-gray-50">
-                  <td className="py-3 px-4 font-mono text-xs text-gray-700 font-semibold">{emp.employeeCode}</td>
-                  <td className="py-3 px-4">
-                    <div className="font-medium text-gray-900">{emp.name}</div>
-                    {emp.email && <div className="text-xs text-gray-400">{emp.email}</div>}
-                  </td>
-                  <td className="py-3 px-4 text-gray-600">{emp.department ?? '—'}</td>
-                  <td className="py-3 px-4 font-mono text-xs text-gray-500">
-                    {emp.telegramId ? (
-                      <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-medium">
-                        {emp.telegramId}
-                      </span>
-                    ) : (
-                      <span className="text-gray-400 italic">Not Linked</span>
-                    )}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-gray-800 bg-gray-100 px-2 py-1 rounded">
-                        {getScheduleSummary(emp)}
-                      </span>
-                      <button
-                        onClick={() => openScheduleEditor(emp)}
-                        className="text-brand-600 hover:text-brand-800 p-1 rounded hover:bg-brand-50"
-                        title="Edit Regular Time In & Out"
-                      >
-                        <Clock size={14} />
-                      </button>
+                <div key={emp.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-gray-900 text-sm">{emp.name}</span>
+                        <span className="font-mono text-[11px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded font-semibold">
+                          {emp.employeeCode}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500 mt-0.5 truncate">
+                        {emp.department || 'General'} {emp.email ? `• ${emp.email}` : ''}
+                      </p>
                     </div>
-                  </td>
-                  <td className="py-3 px-4">
                     {emp.isActive ? (
-                      <span className="flex items-center gap-1 text-green-600 text-xs font-medium">
-                        <CheckCircle size={12} /> Active
+                      <span className="inline-flex items-center gap-1 text-green-700 bg-green-50 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
+                        <CheckCircle size={11} /> Active
                       </span>
                     ) : (
-                      <span className="flex items-center gap-1 text-gray-400 text-xs font-medium">
-                        <XCircle size={12} /> Inactive
+                      <span className="inline-flex items-center gap-1 text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">
+                        <XCircle size={11} /> Inactive
                       </span>
                     )}
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => openScheduleEditor(emp)}
-                        className="text-xs font-semibold text-brand-600 hover:text-brand-800 flex items-center gap-1"
-                      >
-                        <Edit2 size={12} />
-                        Set Hours
-                      </button>
-                      <button
-                        onClick={() => setSelectedEmployee(emp)}
-                        className="text-gray-500 hover:text-gray-700 text-xs font-medium"
-                      >
-                        Details
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono font-semibold text-gray-800 bg-gray-100 px-2 py-1 rounded">
+                      ⏱ {getScheduleSummary(emp)}
+                    </span>
+                    {emp.telegramId ? (
+                      <span className="bg-blue-50 text-blue-700 px-2 py-1 rounded font-mono font-medium">
+                        TG: {emp.telegramId}
+                      </span>
+                    ) : (
+                      <span className="text-gray-400 italic">TG Not Linked</span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      onClick={() => openScheduleEditor(emp)}
+                      className="py-2 px-3 rounded-lg bg-brand-50 text-brand-700 border border-brand-200 text-xs font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      <Edit2 size={13} />
+                      Set Hours
+                    </button>
+                    <button
+                      onClick={() => setSelectedEmployee(emp)}
+                      className="py-2 px-3 rounded-lg bg-gray-100 text-gray-700 text-xs font-semibold text-center"
+                    >
+                      View Details
+                    </button>
+                  </div>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <thead className="bg-gray-50 border-b border-gray-100">
+                  <tr>
+                    {['Code', 'Name', 'Department', 'Telegram ID', 'Regular Time In / Out', 'Status', 'Actions'].map((h) => (
+                      <th key={h} className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {employees.map((emp) => (
+                    <tr key={emp.id} className="hover:bg-gray-50">
+                      <td className="py-3 px-4 font-mono text-xs text-gray-700 font-semibold">{emp.employeeCode}</td>
+                      <td className="py-3 px-4">
+                        <div className="font-medium text-gray-900">{emp.name}</div>
+                        {emp.email && <div className="text-xs text-gray-400">{emp.email}</div>}
+                      </td>
+                      <td className="py-3 px-4 text-gray-600">{emp.department ?? '—'}</td>
+                      <td className="py-3 px-4 font-mono text-xs text-gray-500">
+                        {emp.telegramId ? (
+                          <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-medium">
+                            {emp.telegramId}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400 italic">Not Linked</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-gray-800 bg-gray-100 px-2 py-1 rounded">
+                            {getScheduleSummary(emp)}
+                          </span>
+                          <button
+                            onClick={() => openScheduleEditor(emp)}
+                            className="text-brand-600 hover:text-brand-800 p-1 rounded hover:bg-brand-50"
+                            title="Edit Regular Time In & Out"
+                          >
+                            <Clock size={14} />
+                          </button>
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        {emp.isActive ? (
+                          <span className="flex items-center gap-1 text-green-600 text-xs font-medium">
+                            <CheckCircle size={12} /> Active
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1 text-gray-400 text-xs font-medium">
+                            <XCircle size={12} /> Inactive
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          <button
+                            onClick={() => openScheduleEditor(emp)}
+                            className="text-xs font-semibold text-brand-600 hover:text-brand-800 flex items-center gap-1"
+                          >
+                            <Edit2 size={12} />
+                            Set Hours
+                          </button>
+                          <button
+                            onClick={() => setSelectedEmployee(emp)}
+                            className="text-gray-500 hover:text-gray-700 text-xs font-medium"
+                          >
+                            Details
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
@@ -372,8 +436,8 @@ export default function EmployeesPage() {
           MODAL 1: EDIT REGULAR TIME IN & TIME OUT (SCHEDULE MANAGER)
          ────────────────────────────────────────────────────────────────────────── */}
       {editingScheduleEmployee && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-5">
             <div className="flex items-center justify-between border-b pb-3">
               <div>
                 <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
@@ -475,96 +539,98 @@ export default function EmployeesPage() {
                   </span>
                 </div>
 
-                <div className="border rounded-xl overflow-hidden divide-y divide-gray-100">
-                  <div className="grid grid-cols-12 bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase px-3 py-2">
-                    <span className="col-span-3">Weekday</span>
-                    <span className="col-span-2">Workday?</span>
-                    <span className="col-span-3">Regular IN</span>
-                    <span className="col-span-3">Regular OUT</span>
-                    <span className="col-span-1 text-center">Grace</span>
-                  </div>
+                <div className="border rounded-xl overflow-x-auto">
+                  <div className="min-w-[500px] divide-y divide-gray-100">
+                    <div className="grid grid-cols-12 bg-gray-50 text-[11px] font-semibold text-gray-500 uppercase px-3 py-2">
+                      <span className="col-span-3">Weekday</span>
+                      <span className="col-span-2">Workday?</span>
+                      <span className="col-span-3">Regular IN</span>
+                      <span className="col-span-3">Regular OUT</span>
+                      <span className="col-span-1 text-center">Grace</span>
+                    </div>
 
-                  {scheduleDraft.map((item, idx) => (
-                    <div
-                      key={item.weekday}
-                      className={`grid grid-cols-12 items-center px-3 py-2 text-xs gap-2 transition ${
-                        item.isWorkday ? 'bg-white' : 'bg-gray-50/60 text-gray-400'
-                      }`}
-                    >
-                      <span className="col-span-3 font-semibold text-gray-800">
-                        {item.weekday.slice(0, 3)}
-                        <span className="hidden sm:inline">{item.weekday.slice(3).toLowerCase()}</span>
-                      </span>
+                    {scheduleDraft.map((item, idx) => (
+                      <div
+                        key={item.weekday}
+                        className={`grid grid-cols-12 items-center px-3 py-2 text-xs gap-2 transition ${
+                          item.isWorkday ? 'bg-white' : 'bg-gray-50/60 text-gray-400'
+                        }`}
+                      >
+                        <span className="col-span-3 font-semibold text-gray-800">
+                          {item.weekday.slice(0, 3)}
+                          <span className="hidden sm:inline">{item.weekday.slice(3).toLowerCase()}</span>
+                        </span>
 
-                      <div className="col-span-2">
-                        <label className="flex items-center gap-1.5 cursor-pointer">
+                        <div className="col-span-2">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={item.isWorkday}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setScheduleDraft((prev) =>
+                                  prev.map((d, i) => (i === idx ? { ...d, isWorkday: checked } : d))
+                                );
+                              }}
+                              className="rounded text-brand-600 focus:ring-brand-500"
+                            />
+                            <span className={item.isWorkday ? 'text-green-600 font-semibold' : 'text-gray-400'}>
+                              {item.isWorkday ? 'Active' : 'Off'}
+                            </span>
+                          </label>
+                        </div>
+
+                        <div className="col-span-3">
                           <input
-                            type="checkbox"
-                            checked={item.isWorkday}
+                            type="time"
+                            disabled={!item.isWorkday}
+                            value={item.scheduledInTime}
                             onChange={(e) => {
-                              const checked = e.target.checked;
+                              const val = e.target.value;
                               setScheduleDraft((prev) =>
-                                prev.map((d, i) => (i === idx ? { ...d, isWorkday: checked } : d))
+                                prev.map((d, i) => (i === idx ? { ...d, scheduledInTime: val } : d))
                               );
                             }}
-                            className="rounded text-brand-600 focus:ring-brand-500"
+                            className="input py-1 px-2 text-xs font-mono disabled:opacity-40"
+                            required={item.isWorkday}
                           />
-                          <span className={item.isWorkday ? 'text-green-600 font-semibold' : 'text-gray-400'}>
-                            {item.isWorkday ? 'Active' : 'Off'}
-                          </span>
-                        </label>
-                      </div>
+                        </div>
 
-                      <div className="col-span-3">
-                        <input
-                          type="time"
-                          disabled={!item.isWorkday}
-                          value={item.scheduledInTime}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setScheduleDraft((prev) =>
-                              prev.map((d, i) => (i === idx ? { ...d, scheduledInTime: val } : d))
-                            );
-                          }}
-                          className="input py-1 px-2 text-xs font-mono disabled:opacity-40"
-                          required={item.isWorkday}
-                        />
-                      </div>
+                        <div className="col-span-3">
+                          <input
+                            type="time"
+                            disabled={!item.isWorkday}
+                            value={item.scheduledOutTime}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setScheduleDraft((prev) =>
+                                prev.map((d, i) => (i === idx ? { ...d, scheduledOutTime: val } : d))
+                              );
+                            }}
+                            className="input py-1 px-2 text-xs font-mono disabled:opacity-40"
+                            required={item.isWorkday}
+                          />
+                        </div>
 
-                      <div className="col-span-3">
-                        <input
-                          type="time"
-                          disabled={!item.isWorkday}
-                          value={item.scheduledOutTime}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setScheduleDraft((prev) =>
-                              prev.map((d, i) => (i === idx ? { ...d, scheduledOutTime: val } : d))
-                            );
-                          }}
-                          className="input py-1 px-2 text-xs font-mono disabled:opacity-40"
-                          required={item.isWorkday}
-                        />
+                        <div className="col-span-1 text-center">
+                          <input
+                            type="number"
+                            min={0}
+                            max={60}
+                            disabled={!item.isWorkday}
+                            value={item.graceMinutes}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setScheduleDraft((prev) =>
+                                prev.map((d, i) => (i === idx ? { ...d, graceMinutes: val } : d))
+                              );
+                            }}
+                            className="input py-1 px-1 text-center text-xs font-mono disabled:opacity-40"
+                          />
+                        </div>
                       </div>
-
-                      <div className="col-span-1 text-center">
-                        <input
-                          type="number"
-                          min={0}
-                          max={60}
-                          disabled={!item.isWorkday}
-                          value={item.graceMinutes}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setScheduleDraft((prev) =>
-                              prev.map((d, i) => (i === idx ? { ...d, graceMinutes: val } : d))
-                            );
-                          }}
-                          className="input py-1 px-1 text-center text-xs font-mono disabled:opacity-40"
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -593,8 +659,8 @@ export default function EmployeesPage() {
           MODAL 2: ADD EMPLOYEE MODAL
          ────────────────────────────────────────────────────────────────────────── */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="text-lg font-bold text-gray-900">Add New Employee</h3>
               <button
@@ -606,7 +672,7 @@ export default function EmployeesPage() {
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Full Name *</label>
                   <input
@@ -752,8 +818,8 @@ export default function EmployeesPage() {
           MODAL 3: VIEW EMPLOYEE DETAILS
          ────────────────────────────────────────────────────────────────────────── */}
       {selectedEmployee && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-xl w-full p-4 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold">
@@ -819,7 +885,7 @@ export default function EmployeesPage() {
                 </button>
               </div>
 
-              <div className="border rounded-lg overflow-hidden text-xs">
+              <div className="border rounded-lg overflow-x-auto text-xs">
                 <table className="min-w-full divide-y divide-gray-100">
                   <thead className="bg-gray-50">
                     <tr>

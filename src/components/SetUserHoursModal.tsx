@@ -105,8 +105,8 @@ export function SetUserHoursModal({ isOpen, onClose, onSuccess }: SetUserHoursMo
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-gray-100 animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto border border-gray-100 animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="bg-gradient-to-r from-brand-700 to-brand-800 p-5 text-white flex items-start justify-between">
           <div className="flex items-center gap-3">
@@ -136,7 +136,7 @@ export function SetUserHoursModal({ isOpen, onClose, onSuccess }: SetUserHoursMo
               <Sparkles size={13} className="text-amber-500" />
               Quick Presets
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {PRESETS.map((preset) => {
                 const isSelected = usualTimeIn === preset.inTime && usualTimeOut === preset.outTime;
                 return (

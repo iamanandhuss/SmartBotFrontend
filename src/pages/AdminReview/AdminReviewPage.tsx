@@ -67,13 +67,13 @@ export default function AdminReviewPage() {
       </div>
 
       {/* Filter */}
-      <div className="card">
-        <div className="flex gap-2">
+      <div className="card p-3 sm:p-4">
+        <div className="flex flex-wrap gap-2">
           {['PENDING', 'APPROVED', 'REJECTED'].map((s) => (
             <button
               key={s}
               onClick={() => setStatusFilter(s)}
-              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex-1 sm:flex-none px-4 py-2 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors ${
                 statusFilter === s
                   ? 'bg-brand-600 text-white'
                   : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -97,9 +97,9 @@ export default function AdminReviewPage() {
         ) : (
           reviewList.map((item) => (
             <div key={item.id} className="card">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3 mb-2">
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium">
                       Confidence: {(item.aiConfidence * 100).toFixed(0)}%
                     </span>
@@ -130,7 +130,7 @@ export default function AdminReviewPage() {
                 </div>
 
                 {item.status === 'PENDING' && (
-                  <div className="flex flex-col gap-2 shrink-0">
+                  <div className="flex flex-col gap-2 w-full lg:w-64 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-gray-100">
                     {!item.telegramMessage.employee && (
                       <div className="flex gap-1">
                         <select

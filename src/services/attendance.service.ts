@@ -45,6 +45,31 @@ export const attendanceService = {
 
   reviewRegularization: (id: string, action: 'APPROVE' | 'REJECT', note?: string) =>
     apiPost<import('../types').RegularizationRequest>(`/attendance/regularize/${id}/review`, { action, note }),
+
+  getMobileHome: (employeeId?: string) =>
+    apiGet<import('../types').MobileHomeResponse>('/attendance/mobile-home', employeeId ? { employeeId } : {}),
+
+  punch: (data: {
+    eventType: 'CHECK_IN' | 'CHECK_OUT' | 'BREAK_START' | 'BREAK_END';
+    latitude?: number;
+    longitude?: number;
+    locationName?: string;
+    note?: string;
+    employeeId?: string;
+  }) => apiPost<import('../types').PunchResponse>('/attendance/punch', data),
+
+  requestLeave: (data: {
+    date: string;
+    type: import('../types').LeaveType;
+    isFullDay: boolean;
+    startTime?: string;
+    endTime?: string;
+    description: string;
+    employeeId?: string;
+  }) => apiPost<import('../types').LeavePermissionRecord>('/attendance/leave-request', data),
+
+  reviewLeave: (id: string, action: 'APPROVE' | 'REJECT') =>
+    apiPost<import('../types').LeavePermissionRecord>(`/attendance/leaves/${id}/review`, { action }),
 };
 
 export const reportsService = {

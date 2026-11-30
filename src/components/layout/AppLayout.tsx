@@ -10,10 +10,10 @@ export function AppLayout() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
+    <div className="min-h-screen md:h-screen flex flex-col md:flex-row md:overflow-hidden bg-gray-50">
       <Sidebar />
-      <main className="flex-1 overflow-y-auto">
-        <div className="max-w-7xl mx-auto px-6 py-6">
+      <main className="flex-1 md:overflow-y-auto">
+        <div className="max-w-7xl mx-auto px-3.5 py-4 pb-24 md:px-6 md:py-6 md:pb-6">
           <Outlet />
         </div>
       </main>

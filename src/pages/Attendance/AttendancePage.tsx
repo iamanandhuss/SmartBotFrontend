@@ -23,6 +23,7 @@ import {
   Check,
   X,
   FileText,
+  CalendarPlus,
 } from 'lucide-react';
 import {
   Employee,
@@ -32,9 +33,12 @@ import {
   LivePresenceItem,
   RegularizationRequest,
   PunctualityStats,
+  MobileHomeResponse,
 } from '../../types';
 import { SetUserHoursModal } from '../../components/SetUserHoursModal';
 import { RequestRegularizationModal } from '../../components/RequestRegularizationModal';
+import { RequestLeaveModal } from '../../components/RequestLeaveModal';
+import { MobilePunchCard } from '../../components/MobilePunchCard';
 
 type TabType = 'daily' | 'user-wise' | 'presence' | 'regularizations' | 'leaves' | 'events' | 'messages';
 
@@ -48,6 +52,7 @@ export default function AttendancePage() {
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [showHoursModal, setShowHoursModal] = useState(false);
   const [showRegularizeModal, setShowRegularizeModal] = useState(false);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [downloadingPayroll, setDownloadingPayroll] = useState(false);
 
   // User-wise filter states
@@ -60,6 +65,7 @@ export default function AttendancePage() {
     queryKey: ['employees', 'all'],
     queryFn: () => apiGet<{ data: Employee[] }>('/employees', { limit: 100 }),
     staleTime: 60_000,
+    enabled: isAdmin,
   });
 
   const employees: Employee[] = useMemo(() => {
@@ -185,6 +191,14 @@ export default function AttendancePage() {
     enabled: activeTab === 'regularizations',
   });
 
+  // 10. Mobile Home / Quick Punch status for selected or logged-in user
+  const { data: mobileHome, refetch: refetchMobileHome } = useQuery<MobileHomeResponse>({
+    queryKey: ['mobile-home', currentEmployeeId],
+    queryFn: () => attendanceService.getMobileHome(isAdmin ? currentEmployeeId : undefined),
+    enabled: activeTab === 'user-wise' && !!currentEmployeeId,
+    refetchInterval: 30_000,
+  });
+
   const handleReviewRegularization = async (id: string, action: 'APPROVE' | 'REJECT') => {
     try {
       await attendanceService.reviewRegularization(id, action);
@@ -192,6 +206,16 @@ export default function AttendancePage() {
       refetchDaily();
     } catch (err: any) {
       alert(err?.response?.data?.error?.message || 'Failed to review request');
+    }
+  };
+
+  const handleReviewLeave = async (id: string, action: 'APPROVE' | 'REJECT') => {
+    try {
+      await attendanceService.reviewLeave(id, action);
+      refetchLeaves();
+      refetchDaily();
+    } catch (err: any) {
+      alert(err?.response?.data?.error?.message || 'Failed to review leave request');
     }
   };
 
@@ -269,52 +293,60 @@ export default function AttendancePage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
             {isEmployee ? 'My Attendance & Timesheet' : 'Admin Attendance Center'}
           </h1>
-          <p className="text-sm text-gray-500">
+          <p className="text-xs sm:text-sm text-gray-500">
             {isEmployee
               ? 'View your personal attendance history, hours worked, and work schedule'
               : 'View and manage attendance across all employees, daily logs, and leaves'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           <button
             onClick={() => setShowRegularizeModal(true)}
-            className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5 shadow-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
+            className="btn-secondary text-xs py-2 px-3 flex items-center justify-center gap-1.5 shadow-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
           >
-            <PlusCircle size={14} className="text-blue-600" />
-            <span>Request Regularization</span>
+            <PlusCircle size={14} className="text-blue-600 shrink-0" />
+            <span className="truncate">Regularize</span>
+          </button>
+
+          <button
+            onClick={() => setShowLeaveModal(true)}
+            className="btn-secondary text-xs py-2 px-3 flex items-center justify-center gap-1.5 shadow-sm bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
+          >
+            <CalendarPlus size={14} className="text-emerald-600 shrink-0" />
+            <span className="truncate">Apply Leave</span>
           </button>
 
           <button
             onClick={() => setShowHoursModal(true)}
-            className="btn-primary text-xs py-2 px-3.5 flex items-center gap-1.5 shadow-sm bg-brand-700 hover:bg-brand-800"
+            className="btn-primary text-xs py-2 px-3.5 flex items-center justify-center gap-1.5 shadow-sm bg-brand-700 hover:bg-brand-800"
           >
-            <Clock size={15} />
-            <span>Set My Usual Hours</span>
+            <Clock size={14} className="shrink-0" />
+            <span className="truncate">Set Usual Hours</span>
           </button>
 
           {!isEmployee && (
             <button
               onClick={handleDownloadPayroll}
               disabled={downloadingPayroll}
-              className="btn-secondary text-xs py-2 px-3 flex items-center gap-1.5 shadow-sm bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-800 font-semibold"
+              className="btn-secondary text-xs py-2 px-3 flex items-center justify-center gap-1.5 shadow-sm bg-emerald-50 border border-emerald-300 hover:bg-emerald-100 text-emerald-800 font-semibold"
             >
-              <FileSpreadsheet size={15} className="text-emerald-600" />
-              <span>{downloadingPayroll ? 'Exporting...' : 'Export Payroll (Excel)'}</span>
+              <FileSpreadsheet size={14} className="text-emerald-600 shrink-0" />
+              <span className="truncate">{downloadingPayroll ? 'Exporting...' : 'Export Payroll'}</span>
             </button>
           )}
 
           {activeTab === 'daily' && (
-            <div className="flex items-center gap-2 ml-1">
-              <span className="text-xs text-gray-500 font-medium">Date:</span>
+            <div className="col-span-2 flex items-center gap-2">
+              <span className="text-xs text-gray-500 font-medium shrink-0">Date:</span>
               <input
                 type="date"
-                className="input w-auto text-sm"
+                className="input w-full sm:w-auto text-sm"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />
@@ -324,7 +356,7 @@ export default function AttendancePage() {
       </div>
 
       {/* Primary Navigation Tabs */}
-      <div className="flex border-b border-gray-200 gap-2 overflow-x-auto">
+      <div className="flex border-b border-gray-200 gap-1 sm:gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0">
         <button
           onClick={() => setActiveTab('user-wise')}
           className={`flex items-center gap-2 pb-3 px-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
@@ -432,52 +464,72 @@ export default function AttendancePage() {
           TAB 1: USER-WISE ATTENDANCE VIEW
          ────────────────────────────────────────────────────────────────────────── */}
       {activeTab === 'user-wise' && (
-        <div className="space-y-6">
+        <div className="space-y-5 sm:space-y-6">
+          {/* Phone / Web 1-Tap Quick Punch Card (Employee View) */}
+          {isEmployee && (
+            <MobilePunchCard
+              employeeId={currentEmployeeId || undefined}
+              employeeName={activeEmployee?.name || user?.name}
+              employeeCode={activeEmployee?.employeeCode}
+              presenceStatus={mobileHome?.presenceStatus || 'NOT_IN_YET'}
+              todayRecord={mobileHome?.todayRecord || null}
+              usualTimeIn={user?.usualTimeIn}
+              usualTimeOut={user?.usualTimeOut}
+              onPunched={() => {
+                void refetchMobileHome();
+                void refetchUserRecords();
+              }}
+              onOpenHours={() => setShowHoursModal(true)}
+              onOpenRegularize={() => setShowRegularizeModal(true)}
+              onOpenLeave={() => setShowLeaveModal(true)}
+            />
+          )}
+
           {/* Punctuality & Streak Gamification Card */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-200/60 rounded-xl p-3.5 flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-amber-500 text-white shadow-sm">
-                <Flame size={20} />
+            <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-200/60 rounded-xl p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3">
+              <div className="p-2 sm:p-2.5 rounded-lg bg-amber-500 text-white shadow-sm shrink-0">
+                <Flame size={18} />
               </div>
-              <div>
-                <p className="text-[11px] font-semibold text-amber-800 uppercase tracking-wider">On-Time Streak</p>
-                <p className="text-xl font-extrabold text-gray-900 mt-0.5">
+              <div className="min-w-0">
+                <p className="text-[10px] sm:text-[11px] font-semibold text-amber-800 uppercase tracking-wider truncate">On-Time Streak</p>
+                <p className="text-lg sm:text-xl font-extrabold text-gray-900 mt-0.5">
                   {punctualityData?.currentStreak || 0} <span className="text-xs font-semibold text-gray-500">days</span>
                 </p>
               </div>
             </div>
 
-            <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border border-emerald-200/60 rounded-xl p-3.5 flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-emerald-600 text-white shadow-sm">
-                <Target size={20} />
+            <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border border-emerald-200/60 rounded-xl p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3">
+              <div className="p-2 sm:p-2.5 rounded-lg bg-emerald-600 text-white shadow-sm shrink-0">
+                <Target size={18} />
               </div>
-              <div>
-                <p className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider">Punctuality Rate</p>
-                <p className="text-xl font-extrabold text-gray-900 mt-0.5">
+              <div className="min-w-0">
+                <p className="text-[10px] sm:text-[11px] font-semibold text-emerald-800 uppercase tracking-wider truncate">Punctuality Rate</p>
+                <p className="text-lg sm:text-xl font-extrabold text-gray-900 mt-0.5">
                   {punctualityData?.onTimePercent ?? 100}%
                 </p>
               </div>
             </div>
 
-            <div className="bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border border-blue-200/60 rounded-xl p-3.5 flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-blue-600 text-white shadow-sm">
-                <Clock size={20} />
+            <div className="bg-gradient-to-br from-blue-500/10 to-indigo-500/10 border border-blue-200/60 rounded-xl p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3">
+              <div className="p-2 sm:p-2.5 rounded-lg bg-blue-600 text-white shadow-sm shrink-0">
+                <Clock size={18} />
               </div>
-              <div>
-                <p className="text-[11px] font-semibold text-blue-800 uppercase tracking-wider">Overtime This Month</p>
-                <p className="text-xl font-extrabold text-gray-900 mt-0.5">
+              <div className="min-w-0">
+                <p className="text-[10px] sm:text-[11px] font-semibold text-blue-800 uppercase tracking-wider truncate">Overtime</p>
+                <p className="text-lg sm:text-xl font-extrabold text-gray-900 mt-0.5 truncate">
                   {formatMinutes(punctualityData?.totalOvertimeMinutes || 0)}
                 </p>
               </div>
             </div>
 
-            <div className="bg-gradient-to-br from-purple-500/10 to-pink-500/10 border border-purple-200/60 rounded-xl p-3.5 flex items-center gap-3">
-              <div className="p-2.5 rounded-lg bg-purple-600 text-white shadow-sm">
-                <Zap size={20} />
+            <div className="bg-gradient-to-br from-purple-500/10 to-pink-500/10 border border-purple-200/60 rounded-xl p-3 sm:p-3.5 flex items-center gap-2.5 sm:gap-3">
+              <div className="p-2 sm:p-2.5 rounded-lg bg-purple-600 text-white shadow-sm shrink-0">
+                <Zap size={18} />
               </div>
-              <div>
-                <p className="text-[11px] font-semibold text-purple-800 uppercase tracking-wider">Scheduled Target</p>
-                <p className="text-sm font-bold text-gray-900 mt-0.5">
+              <div className="min-w-0">
+                <p className="text-[10px] sm:text-[11px] font-semibold text-purple-800 uppercase tracking-wider truncate">Target</p>
+                <p className="text-xs sm:text-sm font-bold text-gray-900 mt-0.5 truncate">
                   {user?.usualTimeIn || '09:00'} - {user?.usualTimeOut || '18:00'}
                 </p>
               </div>
@@ -528,7 +580,7 @@ export default function AttendancePage() {
               </div>
 
               {/* Date range filters */}
-              <div className="flex items-center gap-2 w-full md:w-auto">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full md:w-auto">
                 <div>
                   <label className="block text-[11px] text-gray-500 mb-1">From Date</label>
                   <input
@@ -553,9 +605,9 @@ export default function AttendancePage() {
                       setUserStartDate('');
                       setUserEndDate('');
                     }}
-                    className="mt-4 text-xs text-brand-600 hover:underline"
+                    className="col-span-2 sm:col-span-1 sm:mt-4 text-xs text-brand-600 hover:underline text-left"
                   >
-                    Clear
+                    Clear Filter
                   </button>
                 )}
               </div>
@@ -683,7 +735,55 @@ export default function AttendancePage() {
                 No attendance records found for this employee yet.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                {/* Mobile Record Cards (< md) */}
+                <div className="md:hidden divide-y divide-gray-100">
+                  {userRecordList.map((r) => {
+                    const recordDate = new Date(r.date);
+                    return (
+                      <div key={r.id} className="p-4 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <span className="font-mono text-xs font-bold text-gray-900">
+                              {format(recordDate, 'yyyy-MM-dd')}
+                            </span>
+                            <span className="text-xs text-gray-500 ml-2">{format(recordDate, 'EEEE')}</span>
+                          </div>
+                          <StatusBadge status={r.status} />
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
+                          <div>
+                            <span className="text-gray-400 block">First IN</span>
+                            <span className="font-mono font-semibold text-gray-800">{formatTime(r.firstCheckIn)}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 block">Last OUT</span>
+                            <span className="font-mono font-semibold text-gray-800">{formatTime(r.lastCheckOut)}</span>
+                          </div>
+                          <div>
+                            <span className="text-gray-400 block">Worked</span>
+                            <span className="font-semibold text-gray-800">
+                              {r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}
+                            </span>
+                          </div>
+                        </div>
+                        {(r.lateMinutes > 0 || r.earlyDepartureMinutes > 0 || r.overtimeMinutes > 0 || r.hasMissingIn || r.hasMissingOut || r.note) && (
+                          <div className="flex flex-wrap gap-1.5 text-[11px]">
+                            {r.lateMinutes > 0 && <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 font-semibold">+{r.lateMinutes}m late</span>}
+                            {r.earlyDepartureMinutes > 0 && <span className="px-2 py-0.5 rounded bg-orange-50 text-orange-700 font-semibold">-{r.earlyDepartureMinutes}m early</span>}
+                            {r.overtimeMinutes > 0 && <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">+{r.overtimeMinutes}m OT</span>}
+                            {r.hasMissingIn && <span className="px-2 py-0.5 rounded bg-red-100 text-red-700">No IN</span>}
+                            {r.hasMissingOut && <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-700">No OUT</span>}
+                            {r.note && <span className="text-gray-500 italic">{r.note}</span>}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table (>= md) */}
+                <div className="hidden md:block overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead className="bg-gray-50 border-b border-gray-100">
                     <tr>
@@ -771,7 +871,8 @@ export default function AttendancePage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
 
@@ -779,10 +880,10 @@ export default function AttendancePage() {
           <div className="card p-0 overflow-hidden">
             <div className="p-4 border-b border-gray-100 bg-gray-50">
               <h3 className="text-sm font-semibold text-gray-900">
-                Parsed Telegram Check-In/Out Events ({activeEmployee?.name})
+                Parsed Check-In/Out Events ({activeEmployee?.name})
               </h3>
               <p className="text-xs text-gray-500">
-                Individual timestamps and message audit records received from this employee's Telegram messages
+                Individual timestamps and audit records from Telegram and Phone Web UI
               </p>
             </div>
             {userEventsLoading ? (
@@ -790,7 +891,38 @@ export default function AttendancePage() {
             ) : userEventList.length === 0 ? (
               <div className="text-center py-8 text-gray-400">No events logged yet for this employee.</div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                {/* Mobile Event Cards (< md) */}
+                <div className="md:hidden divide-y divide-gray-100">
+                  {userEventList.map((evt: any) => (
+                    <div key={evt.id} className="p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${
+                            evt.eventType === 'CHECK_IN'
+                              ? 'bg-green-100 text-green-800'
+                              : evt.eventType === 'CHECK_OUT'
+                              ? 'bg-blue-100 text-blue-800'
+                              : evt.eventType === 'LEAVE'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-gray-100 text-gray-800'
+                          }`}
+                        >
+                          {evt.eventType}
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-gray-800">
+                          {evt.eventDate ? evt.eventDate.slice(0, 10) : ''} • {formatTime(evt.eventTime)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-600 truncate">
+                        {evt.telegramMessage?.text || evt.note || evt.rawTimeText || 'Direct punch'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table (>= md) */}
+                <div className="hidden md:block overflow-x-auto">
                 <table className="min-w-full text-sm">
                   <thead className="bg-gray-50 border-b border-gray-100">
                     <tr>
@@ -843,13 +975,14 @@ export default function AttendancePage() {
                           {evt.aiConfidence != null ? `${Math.round(evt.aiConfidence * 100)}%` : '—'}
                         </td>
                         <td className="py-2.5 px-4 text-xs text-gray-600 max-w-sm truncate" title={evt.telegramMessage?.text}>
-                          "{evt.telegramMessage?.text || '—'}"
+                          "{evt.telegramMessage?.text || evt.note || '—'}"
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -991,6 +1124,56 @@ export default function AttendancePage() {
             </div>
           ) : (
             <div className="card p-0 overflow-hidden">
+              {/* Mobile Cards (< md) */}
+              <div className="md:hidden divide-y divide-gray-100">
+                {(regularizationsData || []).map((req) => (
+                  <div key={req.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-gray-900 text-sm">{req.employee?.name || 'You'}</p>
+                        <p className="text-xs text-gray-500 font-mono">
+                          {format(new Date(req.date), 'yyyy-MM-dd')} {req.employee?.employeeCode ? `• ${req.employee.employeeCode}` : ''}
+                        </p>
+                      </div>
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        req.status === 'APPROVED'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : req.status === 'REJECTED'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {req.status}
+                      </span>
+                    </div>
+                    <div className="text-xs bg-gray-50 rounded-lg p-2.5 space-y-1">
+                      <p className="font-mono text-gray-700">
+                        <span className="font-semibold">In:</span> {req.requestedIn ? formatTime(req.requestedIn) : '—'} •{' '}
+                        <span className="font-semibold">Out:</span> {req.requestedOut ? formatTime(req.requestedOut) : '—'}
+                      </p>
+                      <p className="text-gray-600">{req.reason}</p>
+                    </div>
+                    {!isEmployee && req.status === 'PENDING' && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          onClick={() => handleReviewRegularization(req.id, 'APPROVE')}
+                          className="py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1"
+                        >
+                          <Check size={14} /> Approve
+                        </button>
+                        <button
+                          onClick={() => handleReviewRegularization(req.id, 'REJECT')}
+                          className="py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1"
+                        >
+                          <X size={14} /> Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
@@ -1062,6 +1245,7 @@ export default function AttendancePage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </div>
@@ -1085,7 +1269,47 @@ export default function AttendancePage() {
           ) : recordList.length === 0 ? (
             <div className="text-center py-16 text-gray-400">No records for {date}.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Daily Cards (< md) */}
+              <div className="md:hidden divide-y divide-gray-100">
+                {recordList.map((r: any) => (
+                  <div key={r.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-gray-900 text-sm">{r.employee?.name}</p>
+                        <p className="text-xs text-gray-500">{r.employee?.employeeCode}</p>
+                      </div>
+                      <StatusBadge status={r.status} />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
+                      <div>
+                        <span className="text-gray-400 block">First In</span>
+                        <span className="font-mono font-semibold text-gray-800">{formatTime(r.firstCheckIn)}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block">Last Out</span>
+                        <span className="font-mono font-semibold text-gray-800">{formatTime(r.lastCheckOut)}</span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 block">Worked</span>
+                        <span className="font-semibold text-gray-800">{r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}</span>
+                      </div>
+                    </div>
+                    {(r.lateMinutes > 0 || r.earlyDepartureMinutes > 0 || r.overtimeMinutes > 0 || r.hasMissingIn || r.hasMissingOut) && (
+                      <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        {r.lateMinutes > 0 && <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 font-semibold">+{r.lateMinutes}m late</span>}
+                        {r.earlyDepartureMinutes > 0 && <span className="px-2 py-0.5 rounded bg-orange-50 text-orange-700 font-semibold">-{r.earlyDepartureMinutes}m early</span>}
+                        {r.overtimeMinutes > 0 && <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">+{r.overtimeMinutes}m OT</span>}
+                        {r.hasMissingIn && <span className="px-2 py-0.5 rounded bg-red-100 text-red-700">Missing IN</span>}
+                        {r.hasMissingOut && <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-700">Missing OUT</span>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
@@ -1158,7 +1382,8 @@ export default function AttendancePage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -1168,13 +1393,20 @@ export default function AttendancePage() {
          ────────────────────────────────────────────────────────────────────────── */}
       {activeTab === 'leaves' && (
         <div className="card p-0 overflow-hidden">
-          <div className="p-4 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+          <div className="p-4 border-b border-gray-100 bg-gray-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
               <h3 className="text-sm font-semibold text-gray-900">Leaves & Permissions Registry</h3>
               <p className="text-xs text-gray-500">
-                Automatically logged whenever employees report leave or time-off in Telegram
+                Submitted from Phone Web UI or parsed automatically from Telegram
               </p>
             </div>
+            <button
+              onClick={() => setShowLeaveModal(true)}
+              className="btn-primary text-xs py-1.5 px-3 flex items-center justify-center gap-1.5 w-full sm:w-auto"
+            >
+              <CalendarPlus size={14} />
+              <span>Apply Leave / Permission</span>
+            </button>
           </div>
           {leavesError && (
             <div className="p-4 bg-red-50 text-red-700 text-sm flex justify-between items-center">
@@ -1189,11 +1421,60 @@ export default function AttendancePage() {
           ) : leaveList.length === 0 ? (
             <div className="text-center py-16 text-gray-400">No leave or permission records logged yet.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Leave Cards (< md) */}
+              <div className="md:hidden divide-y divide-gray-100">
+                {leaveList.map((item: LeavePermissionRecord) => (
+                  <div key={item.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-gray-900 text-sm">{item.employee?.name}</p>
+                        <p className="text-xs text-gray-500 font-mono">
+                          {item.date ? item.date.slice(0, 10) : '—'} • {item.isFullDay ? 'Full Day' : `${item.startTime || ''}-${item.endTime || ''}`}
+                        </p>
+                      </div>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                        item.status === 'APPROVED' || item.status === 'AUTO_APPROVED'
+                          ? 'bg-green-100 text-green-700'
+                          : item.status === 'REJECTED'
+                          ? 'bg-red-100 text-red-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {item.status}
+                      </span>
+                    </div>
+                    <div className="text-xs bg-gray-50 p-2.5 rounded-lg space-y-1">
+                      <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800">
+                        {item.type.replace(/_/g, ' ')}
+                      </span>
+                      <p className="text-gray-700">{item.description || '—'}</p>
+                    </div>
+                    {!isEmployee && item.status === 'PENDING' && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          onClick={() => handleReviewLeave(item.id, 'APPROVE')}
+                          className="py-2 bg-emerald-600 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1"
+                        >
+                          <Check size={14} /> Approve
+                        </button>
+                        <button
+                          onClick={() => handleReviewLeave(item.id, 'REJECT')}
+                          className="py-2 bg-red-600 text-white text-xs font-semibold rounded-lg flex items-center justify-center gap-1"
+                        >
+                          <X size={14} /> Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    {['Employee', 'Date', 'Type', 'Coverage', 'Message / Reason', 'Status', 'Logged At'].map((h) => (
+                    {['Employee', 'Date', 'Type', 'Coverage', 'Message / Reason', 'Status', 'Logged At', ...(!isEmployee ? ['Actions'] : [])].map((h) => (
                       <th
                         key={h}
                         className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider"
@@ -1229,18 +1510,47 @@ export default function AttendancePage() {
                         {item.description || '—'}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                          item.status === 'APPROVED' || item.status === 'AUTO_APPROVED'
+                            ? 'bg-green-100 text-green-700'
+                            : item.status === 'REJECTED'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}>
                           {item.status}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-xs text-gray-400">
                         {format(new Date(item.createdAt), 'MMM d, HH:mm')}
                       </td>
+                      {!isEmployee && (
+                        <td className="py-3 px-4">
+                          {item.status === 'PENDING' ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() => handleReviewLeave(item.id, 'APPROVE')}
+                                className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded flex items-center gap-1"
+                              >
+                                <Check size={12} /> Approve
+                              </button>
+                              <button
+                                onClick={() => handleReviewLeave(item.id, 'REJECT')}
+                                className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white text-xs rounded flex items-center gap-1"
+                              >
+                                <X size={12} /> Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-gray-400 italic">—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -1271,7 +1581,40 @@ export default function AttendancePage() {
           ) : eventList.length === 0 ? (
             <div className="text-center py-16 text-gray-400">No events found for {date}.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Event Cards (< md) */}
+              <div className="md:hidden divide-y divide-gray-100">
+                {eventList.map((e: any) => (
+                  <div key={e.id} className="p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm text-gray-900">{e.employee?.name}</span>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${
+                          e.eventType === 'CHECK_IN'
+                            ? 'bg-green-100 text-green-800'
+                            : e.eventType === 'CHECK_OUT'
+                            ? 'bg-blue-100 text-blue-800'
+                            : e.eventType === 'LEAVE'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-gray-100 text-gray-800'
+                        }`}
+                      >
+                        {e.eventType}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-gray-500">
+                      <span className="font-mono font-semibold text-gray-800">{formatTime(e.eventTime)}</span>
+                      <span>{e.aiConfidence != null ? `${Math.round(e.aiConfidence * 100)}% AI` : 'Direct'}</span>
+                    </div>
+                    <p className="text-xs text-gray-600 truncate">
+                      "{e.telegramMessage?.text || e.note || '—'}"
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
@@ -1334,13 +1677,14 @@ export default function AttendancePage() {
                         )}
                       </td>
                       <td className="py-3 px-4 text-xs text-gray-600 max-w-xs truncate" title={e.telegramMessage?.text}>
-                        "{e.telegramMessage?.text || '—'}"
+                        "{e.telegramMessage?.text || e.note || '—'}"
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -1354,12 +1698,12 @@ export default function AttendancePage() {
             <div>
               <h3 className="text-sm font-semibold text-gray-900">Telegram Audit Trail</h3>
               <p className="text-xs text-gray-500">
-                Original immutable messages received directly from the Telegram attendance group
+                Original immutable messages received directly from Telegram
               </p>
             </div>
             <button
               onClick={() => void refetchMessages()}
-              className="text-xs bg-white border border-gray-300 rounded px-2.5 py-1 text-gray-700 hover:bg-gray-50 font-medium"
+              className="text-xs bg-white border border-gray-300 rounded px-2.5 py-1 text-gray-700 hover:bg-gray-50 font-medium shrink-0"
             >
               Refresh
             </button>
@@ -1377,7 +1721,43 @@ export default function AttendancePage() {
           ) : messageList.length === 0 ? (
             <div className="text-center py-16 text-gray-400">No messages in database yet.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Message Cards (< md) */}
+              <div className="md:hidden divide-y divide-gray-100">
+                {messageList.map((m: TelegramMessageItem) => (
+                  <div key={m.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm text-gray-900 truncate">
+                          {m.employee?.name || m.firstName || m.username || 'Telegram User'}
+                        </p>
+                        <p className="text-xs text-gray-500 font-mono">
+                          ID: {m.telegramUserId} • {format(new Date(m.messageDate), 'MM-dd HH:mm')}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold shrink-0 ${
+                          m.parseStatus === 'PARSED'
+                            ? 'bg-green-100 text-green-800'
+                            : m.parseStatus === 'REVIEW'
+                            ? 'bg-amber-100 text-amber-800'
+                            : m.parseStatus === 'FAILED'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {m.parseStatus}
+                      </span>
+                    </div>
+                    <p className="bg-gray-100 px-2.5 py-1.5 rounded text-xs font-mono text-gray-800 break-words">
+                      {m.text}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table (>= md) */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
@@ -1439,7 +1819,8 @@ export default function AttendancePage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </div>
       )}
@@ -1450,6 +1831,7 @@ export default function AttendancePage() {
         onClose={() => setShowHoursModal(false)}
         onSuccess={() => {
           refetchUserRecords();
+          refetchMobileHome();
         }}
       />
 
@@ -1460,6 +1842,19 @@ export default function AttendancePage() {
         onSuccess={() => {
           refetchRegularizations();
           refetchUserRecords();
+          refetchMobileHome();
+        }}
+        employeeId={currentEmployeeId}
+      />
+
+      {/* Request Leave / Permission Modal */}
+      <RequestLeaveModal
+        isOpen={showLeaveModal}
+        onClose={() => setShowLeaveModal(false)}
+        onSuccess={() => {
+          refetchLeaves();
+          refetchUserRecords();
+          refetchMobileHome();
         }}
         employeeId={currentEmployeeId}
       />
