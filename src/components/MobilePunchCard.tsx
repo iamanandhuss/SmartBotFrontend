@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import {
   LogIn,
@@ -42,9 +43,20 @@ export function MobilePunchCard({
   onOpenRegularize,
   onOpenLeave,
 }: MobilePunchCardProps) {
+  const queryClient = useQueryClient();
   const [now, setNow] = useState(new Date());
   const [useGps, setUseGps] = useState(false);
   const [punchingType, setPunchingType] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<PresenceStatusType>(presenceStatus);
+  const [liveRecord, setLiveRecord] = useState<AttendanceRecord | null>(todayRecord);
+
+  useEffect(() => {
+    setLiveStatus(presenceStatus);
+  }, [presenceStatus]);
+
+  useEffect(() => {
+    setLiveRecord(todayRecord);
+  }, [todayRecord]);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 15_000);
@@ -55,7 +67,7 @@ export function MobilePunchCard({
     switch (status) {
       case 'WORKING_NOW':
         return {
-          label: 'Working Now',
+          label: 'Checked In',
           dot: 'bg-emerald-400 animate-pulse',
           pill: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
         };
@@ -67,7 +79,7 @@ export function MobilePunchCard({
         };
       case 'DAY_COMPLETED':
         return {
-          label: 'Day Completed',
+          label: 'Checked Out',
           dot: 'bg-sky-400',
           pill: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
         };
@@ -79,7 +91,7 @@ export function MobilePunchCard({
         };
       default:
         return {
-          label: 'Not Clocked In',
+          label: 'Not Checked In',
           dot: 'bg-gray-300',
           pill: 'bg-white/15 text-white border-white/25',
         };
@@ -92,7 +104,7 @@ export function MobilePunchCard({
       navigator.geolocation.getCurrentPosition(
         (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
         () => {
-          toast.error('Location permission unavailable — punching without GPS');
+          toast.error('Location permission unavailable — checking without GPS');
           resolve(null);
         },
         { enableHighAccuracy: true, timeout: 6000 }
@@ -104,27 +116,41 @@ export function MobilePunchCard({
     setPunchingType(eventType);
     try {
       const coords = await getCoordinates();
-      await attendanceService.punch({
+      const result = await attendanceService.punch({
         eventType,
         employeeId,
         ...(coords ?? {}),
       });
+      if (result?.presenceStatus) {
+        setLiveStatus(result.presenceStatus);
+      }
+      if (result?.todayRecord !== undefined) {
+        setLiveRecord(result.todayRecord);
+      }
       const labels: Record<string, string> = {
-        CHECK_IN: 'Punched in successfully!',
-        CHECK_OUT: 'Punched out successfully!',
+        CHECK_IN: 'Checked in successfully!',
+        CHECK_OUT: 'Checked out successfully!',
         BREAK_START: 'Break started!',
         BREAK_END: 'Welcome back from break!',
       };
       toast.success(labels[eventType]);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['mobile-home'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance-employee'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance-employee-events'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance-daily'] }),
+        queryClient.invalidateQueries({ queryKey: ['attendance-live-presence'] }),
+      ]);
       if (onPunched) onPunched();
     } catch (err: any) {
-      toast.error(err?.response?.data?.error?.message || 'Punch failed');
+      toast.error(err?.response?.data?.error?.message || 'Action failed');
     } finally {
       setPunchingType(null);
     }
   };
 
-  const statusMeta = getStatusMeta(presenceStatus);
+  const isCheckedIn = liveStatus === 'WORKING_NOW' || liveStatus === 'ON_BREAK';
+  const statusMeta = getStatusMeta(liveStatus);
 
   return (
     <div className="rounded-2xl bg-gradient-to-br from-brand-800 via-brand-900 to-slate-900 text-white p-4 sm:p-6 shadow-xl border border-brand-700/60">
@@ -165,9 +191,9 @@ export function MobilePunchCard({
         </button>
       </div>
 
-      {/* Primary Thumb-Friendly Punch Actions */}
+      {/* Primary Check In / Check Out Toggle Actions */}
       <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {(presenceStatus === 'NOT_IN_YET' || presenceStatus === 'DAY_COMPLETED' || presenceStatus === 'ON_LEAVE') && (
+        {!isCheckedIn ? (
           <button
             type="button"
             disabled={!!punchingType}
@@ -175,59 +201,41 @@ export function MobilePunchCard({
             className="sm:col-span-2 min-h-[52px] rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition disabled:opacity-60"
           >
             <LogIn size={20} />
-            <span>
-              {punchingType === 'CHECK_IN'
-                ? 'Recording Check-In...'
-                : presenceStatus === 'DAY_COMPLETED'
-                ? 'Punch In Again (Split Shift)'
-                : 'Punch In Now'}
-            </span>
+            <span>{punchingType === 'CHECK_IN' ? 'Checking In...' : 'Check In'}</span>
           </button>
-        )}
-
-        {presenceStatus === 'WORKING_NOW' && (
+        ) : (
           <>
             <button
               type="button"
               disabled={!!punchingType}
-              onClick={() => handlePunch('BREAK_START')}
-              className="min-h-[50px] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition disabled:opacity-60"
-            >
-              <Coffee size={18} />
-              <span>{punchingType === 'BREAK_START' ? 'Starting Break...' : 'Start Break'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!!punchingType}
               onClick={() => handlePunch('CHECK_OUT')}
-              className="min-h-[50px] rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-rose-500/25 transition disabled:opacity-60"
+              className="min-h-[52px] rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-[0.99] text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-lg shadow-rose-500/25 transition disabled:opacity-60"
             >
-              <LogOut size={18} />
-              <span>{punchingType === 'CHECK_OUT' ? 'Punching Out...' : 'Punch Out'}</span>
+              <LogOut size={20} />
+              <span>{punchingType === 'CHECK_OUT' ? 'Checking Out...' : 'Check Out'}</span>
             </button>
-          </>
-        )}
 
-        {presenceStatus === 'ON_BREAK' && (
-          <>
-            <button
-              type="button"
-              disabled={!!punchingType}
-              onClick={() => handlePunch('BREAK_END')}
-              className="min-h-[50px] rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.99] text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 transition disabled:opacity-60"
-            >
-              <RotateCcw size={18} />
-              <span>{punchingType === 'BREAK_END' ? 'Resuming...' : 'End Break & Resume'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={!!punchingType}
-              onClick={() => handlePunch('CHECK_OUT')}
-              className="min-h-[50px] rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-rose-500/25 transition disabled:opacity-60"
-            >
-              <LogOut size={18} />
-              <span>{punchingType === 'CHECK_OUT' ? 'Punching Out...' : 'Punch Out'}</span>
-            </button>
+            {liveStatus === 'WORKING_NOW' ? (
+              <button
+                type="button"
+                disabled={!!punchingType}
+                onClick={() => handlePunch('BREAK_START')}
+                className="min-h-[52px] rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition disabled:opacity-60"
+              >
+                <Coffee size={18} />
+                <span>{punchingType === 'BREAK_START' ? 'Starting Break...' : 'Start Break'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!!punchingType}
+                onClick={() => handlePunch('BREAK_END')}
+                className="min-h-[52px] rounded-xl bg-sky-400 hover:bg-sky-300 active:scale-[0.99] text-slate-950 font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 transition disabled:opacity-60"
+              >
+                <RotateCcw size={18} />
+                <span>{punchingType === 'BREAK_END' ? 'Resuming...' : 'End Break'}</span>
+              </button>
+            )}
           </>
         )}
       </div>
@@ -237,19 +245,19 @@ export function MobilePunchCard({
         <div className="bg-white/5 rounded-xl px-3 py-2">
           <span className="text-[10px] uppercase tracking-wider text-brand-200 block">First IN</span>
           <span className="text-sm font-mono font-bold text-white">
-            {formatTime(todayRecord?.firstCheckIn)}
+            {formatTime(liveRecord?.firstCheckIn)}
           </span>
         </div>
         <div className="bg-white/5 rounded-xl px-3 py-2">
           <span className="text-[10px] uppercase tracking-wider text-brand-200 block">Last OUT</span>
           <span className="text-sm font-mono font-bold text-white">
-            {formatTime(todayRecord?.lastCheckOut)}
+            {formatTime(liveRecord?.lastCheckOut)}
           </span>
         </div>
         <div className="bg-white/5 rounded-xl px-3 py-2">
           <span className="text-[10px] uppercase tracking-wider text-brand-200 block">Worked</span>
           <span className="text-sm font-bold text-white">
-            {todayRecord?.workingMinutes != null ? formatMinutes(todayRecord.workingMinutes) : '0m'}
+            {liveRecord?.workingMinutes != null ? formatMinutes(liveRecord.workingMinutes) : '0m'}
           </span>
         </div>
         <div className="bg-white/5 rounded-xl px-3 py-2">
