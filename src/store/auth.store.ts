@@ -3,13 +3,18 @@ import { persist } from 'zustand/middleware';
 import { User, AuthTokens } from '../types';
 import { apiPost, apiPut } from '../services/api.client';
 
+interface TelegramCodeVerifyPayload {
+  code: string;
+  telegramId?: string;
+  identifier?: string;
+}
+
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  quickLoginTelegram: (telegramId: string) => Promise<void>;
-  loginWithTelegramCode: (telegramId: string, code: string) => Promise<void>;
+  loginWithTelegramCode: (payload: TelegramCodeVerifyPayload) => Promise<void>;
   loginWithTelegramWidget: (widgetData: Record<string, any>) => Promise<void>;
   updateMySchedule: (data: {
     usualTimeIn: string;
@@ -44,27 +49,13 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      quickLoginTelegram: async (telegramId: string) => {
-        set({ isLoading: true });
-        try {
-          const result = await apiPost<{ user: User; tokens: AuthTokens }>('/auth/telegram/quick', {
-            telegramId,
-          });
-          localStorage.setItem('accessToken', result.tokens.accessToken);
-          localStorage.setItem('refreshToken', result.tokens.refreshToken);
-          set({ user: result.user, isAuthenticated: true, isLoading: false });
-        } catch (err) {
-          set({ isLoading: false });
-          throw err;
-        }
-      },
-
-      loginWithTelegramCode: async (telegramId: string, code: string) => {
+      loginWithTelegramCode: async ({ code, telegramId, identifier }: TelegramCodeVerifyPayload) => {
         set({ isLoading: true });
         try {
           const result = await apiPost<{ user: User; tokens: AuthTokens }>('/auth/telegram/verify-code', {
-            telegramId,
             code,
+            ...(telegramId ? { telegramId } : {}),
+            ...(identifier ? { identifier } : {}),
           });
           localStorage.setItem('accessToken', result.tokens.accessToken);
           localStorage.setItem('refreshToken', result.tokens.refreshToken);

@@ -1,13 +1,17 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/auth.store';
-import { apiGet, apiPost } from '../../services/api.client';
-import { TelegramEmployee } from '../../types';
-import { Send, KeyRound, ExternalLink, ArrowRight, CheckCircle2, Clock } from 'lucide-react';
+import { apiPost } from '../../services/api.client';
+import { Send, KeyRound, ExternalLink, CheckCircle2, Clock, AlertCircle, Bot } from 'lucide-react';
+
+const BOT_USERNAME = 'Chammandhibot';
+const BOT_LOGIN_DEEP_LINK = `https://t.me/${BOT_USERNAME}?start=login`;
 
 export default function LoginPage() {
   const [authMethod, setAuthMethod] = useState<'telegram' | 'email'>('telegram');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoVerifyHandledRef = useRef(false);
 
   // Email state
   const [email, setEmail] = useState('');
@@ -16,35 +20,51 @@ export default function LoginPage() {
   // Telegram Code state
   const [telegramIdentifier, setTelegramIdentifier] = useState('');
   const [otpCode, setOtpCode] = useState('');
-  const [codeSent, setCodeSent] = useState(false);
+  const [telegramStep, setTelegramStep] = useState<'choose' | 'verify'>('choose');
   const [targetTgId, setTargetTgId] = useState('');
   const [maskedId, setMaskedId] = useState('');
   const [isSendingCode, setIsSendingCode] = useState(false);
-
-  // Linked Employees for Quick 1-Click Login
-  const [linkedEmployees, setLinkedEmployees] = useState<TelegramEmployee[]>([]);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   const {
     login,
-    quickLoginTelegram,
     loginWithTelegramCode,
     loginWithTelegramWidget,
     isLoading,
   } = useAuthStore();
   const navigate = useNavigate();
 
-  // Load linked Telegram employees on mount
+  // Auto-verify 1-tap login link opened from Telegram (?tgId=...&code=...)
   useEffect(() => {
-    async function loadEmployees() {
+    const urlCode = searchParams.get('code')?.trim() || '';
+    const urlTgId = searchParams.get('tgId')?.trim() || '';
+    if (!/^\d{6}$/.test(urlCode) || autoVerifyHandledRef.current) return;
+
+    autoVerifyHandledRef.current = true;
+    setAuthMethod('telegram');
+    setTargetTgId(urlTgId);
+    setOtpCode(urlCode);
+    setTelegramStep('verify');
+    setSendError(null);
+    setSearchParams({}, { replace: true });
+
+    (async () => {
       try {
-        const res = await apiGet<TelegramEmployee[]>('/auth/telegram/employees');
-        setLinkedEmployees(res ?? []);
-      } catch {
-        // Non-blocking
+        await loginWithTelegramCode({
+          code: urlCode,
+          ...(urlTgId ? { telegramId: urlTgId } : {}),
+        });
+        toast.success('Signed in via Telegram!');
+        navigate('/attendance', { replace: true });
+      } catch (err: any) {
+        const msg =
+          err?.response?.data?.error?.message ??
+          'Login link expired or already used. Please request a fresh code.';
+        setSendError(msg);
+        toast.error(msg);
       }
-    }
-    loadEmployees();
-  }, []);
+    })();
+  }, [searchParams, setSearchParams, loginWithTelegramCode, navigate]);
 
   // Mount Telegram Login Widget
   useEffect(() => {
@@ -65,7 +85,7 @@ export default function LoginPage() {
       const script = document.createElement('script');
       script.async = true;
       script.src = 'https://telegram.org/js/telegram-widget.js?22';
-      script.setAttribute('data-telegram-login', 'Chammandhibot');
+      script.setAttribute('data-telegram-login', BOT_USERNAME);
       script.setAttribute('data-size', 'large');
       script.setAttribute('data-radius', '8');
       script.setAttribute('data-onauth', 'onTelegramAuth(user)');
@@ -87,67 +107,68 @@ export default function LoginPage() {
     }
   };
 
-  // Handle Telegram 1-Click Quick Login
-  const handleQuickLogin = async (employee: TelegramEmployee) => {
-    if (!employee.telegramId) return;
-    try {
-      await quickLoginTelegram(employee.telegramId);
-      toast.success(`Signed in as ${employee.name}`);
-      navigate('/attendance');
-    } catch (err: any) {
-      toast.error(err?.response?.data?.error?.message ?? 'Quick login failed');
-    }
-  };
-
-  // Step 1: Request 6-digit Code via Telegram Bot
+  // Request 6-digit Code via Telegram Bot
   const handleSendCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!telegramIdentifier.trim()) {
-      toast.error('Please enter your Telegram User ID or Username');
+    const cleaned = telegramIdentifier.trim();
+    if (!cleaned) {
+      toast.error('Please enter your Telegram User ID, @username, or linked phone number');
       return;
     }
 
+    setSendError(null);
     setIsSendingCode(true);
     try {
       const res = await apiPost<{
         success: boolean;
+        delivered: boolean;
         message: string;
         telegramId: string;
         maskedId: string;
-        debugCode?: string;
-      }>('/auth/telegram/send-code', { identifier: telegramIdentifier.trim() });
+      }>('/auth/telegram/send-code', { identifier: cleaned });
+
+      if (!res.delivered) {
+        throw new Error(res.message || 'Could not deliver code on Telegram.');
+      }
 
       setTargetTgId(res.telegramId);
       setMaskedId(res.maskedId);
-      setCodeSent(true);
-
-      if (res.debugCode) {
-        setOtpCode(res.debugCode);
-        toast.success(`Code sent! (Dev code auto-filled: ${res.debugCode})`);
-      } else {
-        toast.success(res.message);
-      }
+      setOtpCode('');
+      setTelegramStep('verify');
+      toast.success(res.message);
     } catch (err: any) {
-      toast.error(err?.response?.data?.error?.message ?? 'Failed to send login code');
+      const msg =
+        err?.response?.data?.error?.message ??
+        err?.message ??
+        'Could not send login code to Telegram';
+      setSendError(msg);
+      toast.error(msg);
     } finally {
       setIsSendingCode(false);
     }
   };
 
-  // Step 2: Verify 6-digit code and sign in
+  // Verify 6-digit code and sign in
   const handleVerifyCode = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!otpCode.trim() || otpCode.trim().length !== 6) {
-      toast.error('Please enter the 6-digit code');
+    const cleanCode = otpCode.trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      toast.error('Please enter a valid 6-digit code');
       return;
     }
 
+    setSendError(null);
     try {
-      await loginWithTelegramCode(targetTgId, otpCode.trim());
+      await loginWithTelegramCode({
+        code: cleanCode,
+        ...(targetTgId ? { telegramId: targetTgId } : {}),
+      });
       toast.success('Telegram authenticated successfully!');
       navigate('/attendance');
     } catch (err: any) {
-      toast.error(err?.response?.data?.error?.message ?? 'Invalid or expired code');
+      const msg = err?.response?.data?.error?.message ?? 'Invalid or expired code';
+      setSendError(msg);
+      toast.error(msg);
     }
   };
 
@@ -196,122 +217,146 @@ export default function LoginPage() {
         <div className="p-4 sm:p-6 md:p-8">
           {authMethod === 'telegram' ? (
             <div className="space-y-5 sm:space-y-6">
-              {/* Option 1: 1-Click Login for Linked Employees */}
-              {linkedEmployees.length > 0 && (
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-500">
-                      ⚡ Quick 1-Click Login
-                    </span>
-                    <span className="text-[11px] text-brand-600 bg-brand-50 font-medium px-2 py-0.5 rounded-full">
-                      User-Wise
-                    </span>
+              {/* Primary Recommended Flow: Open Bot Directly (No ID Required) */}
+              <div className="rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-indigo-50/70 p-4 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                    <Bot size={18} />
                   </div>
-                  <div className="grid grid-cols-1 gap-2">
-                    {linkedEmployees.map((emp) => (
-                      <button
-                        key={emp.id}
-                        type="button"
-                        onClick={() => handleQuickLogin(emp)}
-                        disabled={isLoading}
-                        className="flex items-center justify-between gap-2 p-3 rounded-xl border border-sky-100 bg-gradient-to-r from-sky-50/70 to-indigo-50/50 hover:from-sky-100 hover:to-indigo-100 transition-all text-left group"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-full bg-sky-600 text-white flex items-center justify-center font-bold text-sm shadow-sm shrink-0">
-                            {emp.name.charAt(0).toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-gray-900 group-hover:text-brand-700 truncate">
-                              {emp.name}
-                            </p>
-                            <p className="text-xs text-gray-500 truncate">
-                              {emp.employeeCode} {emp.telegramUsername ? `• @${emp.telegramUsername}` : ''} • ID: {emp.telegramId}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1 text-xs font-medium text-sky-700 shrink-0 group-hover:translate-x-0.5 transition-transform">
-                          <span>Log in</span>
-                          <ArrowRight size={14} />
-                        </div>
-                      </button>
-                    ))}
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-gray-900">
+                      Sign In with @{BOT_USERNAME}
+                    </p>
+                    <p className="text-[11px] sm:text-xs text-gray-600 mt-0.5 leading-relaxed">
+                      Tap below to open our Telegram bot, press <strong>Start</strong> (or send <code>/login</code>), and get a 1-tap sign-in link or 6-digit code.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <a
+                    href={BOT_LOGIN_DEEP_LINK}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => {
+                      setSendError(null);
+                      setTargetTgId('');
+                      setMaskedId('');
+                      setTelegramStep('verify');
+                    }}
+                    className="btn-primary flex-1 py-2.5 text-xs sm:text-sm bg-sky-600 hover:bg-sky-700 inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Send size={15} />
+                    <span>Open @{BOT_USERNAME} &amp; Get Code</span>
+                    <ExternalLink size={13} />
+                  </a>
+                  {telegramStep === 'choose' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSendError(null);
+                        setTargetTgId('');
+                        setMaskedId('');
+                        setTelegramStep('verify');
+                      }}
+                      className="btn-secondary py-2.5 px-3 text-xs font-semibold shrink-0"
+                    >
+                      I Already Have a Code
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {sendError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-800">
+                  <AlertCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1.5">
+                    <p className="font-medium leading-relaxed">{sendError}</p>
+                    <a
+                      href={BOT_LOGIN_DEEP_LINK}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-rose-700 font-bold hover:underline"
+                    >
+                      Open @{BOT_USERNAME} in Telegram <ExternalLink size={11} />
+                    </a>
                   </div>
                 </div>
               )}
 
-              {/* Divider */}
-              <div className="relative">
-                <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200" />
-                </div>
-                <div className="relative flex justify-center text-xs">
-                  <span className="bg-white px-3 text-gray-400 font-medium">
-                    Or Sign In with Telegram Bot Code
-                  </span>
-                </div>
-              </div>
-
-              {/* Option 2: 6-Digit Telegram Bot Code */}
-              {!codeSent ? (
-                <form onSubmit={handleSendCode} className="space-y-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                      Telegram Username or Telegram User ID
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
-                        <Send size={16} />
-                      </div>
-                      <input
-                        type="text"
-                        className="input pl-9 text-sm"
-                        placeholder="e.g. 7990298975 or @username"
-                        value={telegramIdentifier}
-                        onChange={(e) => setTelegramIdentifier(e.target.value)}
-                        required
-                      />
+              {/* Option 2: Request Code to Linked Account OR Enter 6-Digit Code */}
+              {telegramStep === 'choose' ? (
+                <>
+                  <div className="relative">
+                    <div className="absolute inset-0 flex items-center">
+                      <div className="w-full border-t border-gray-200" />
                     </div>
-                    <p className="text-[11px] text-gray-500 mt-1 flex items-center gap-1">
-                      <span>Don't know your ID? Open</span>
-                      <a
-                        href="https://t.me/Chammandhibot"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sky-600 font-semibold hover:underline inline-flex items-center gap-0.5"
-                      >
-                        @Chammandhibot <ExternalLink size={10} />
-                      </a>
-                      <span>and type <code>/login</code></span>
-                    </p>
+                    <div className="relative flex justify-center text-xs">
+                      <span className="bg-white px-3 text-gray-400 font-medium">
+                        Or Request Code to Linked Account
+                      </span>
+                    </div>
                   </div>
 
-                  <button
-                    type="submit"
-                    className="btn-primary w-full py-2.5 text-sm bg-sky-600 hover:bg-sky-700 flex items-center justify-center gap-2"
-                    disabled={isSendingCode || isLoading}
-                  >
-                    <Send size={16} />
-                    {isSendingCode ? 'Sending Code to Telegram...' : 'Send 6-Digit Login Code'}
-                  </button>
-                </form>
+                  <form onSubmit={handleSendCode} className="space-y-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                        Telegram @username, User ID, or Linked Phone
+                      </label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                          <Send size={16} />
+                        </div>
+                        <input
+                          type="text"
+                          className="input pl-9 text-sm"
+                          placeholder="e.g. @username, 7990298975, or linked phone"
+                          value={telegramIdentifier}
+                          onChange={(e) => setTelegramIdentifier(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <p className="text-[11px] text-gray-500 mt-1.5 leading-relaxed">
+                        Telegram bots can only message accounts that already pressed <strong>Start</strong> on <strong>@{BOT_USERNAME}</strong> (and tapped <em>📱 Link Phone Number</em> if logging in by phone).
+                      </p>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="btn-secondary w-full py-2.5 text-sm font-semibold flex items-center justify-center gap-2 border-sky-200 text-sky-700 hover:bg-sky-50"
+                      disabled={isSendingCode || isLoading}
+                    >
+                      <Send size={15} />
+                      {isSendingCode ? 'Sending Code to Telegram...' : 'Send 6-Digit Code'}
+                    </button>
+                  </form>
+                </>
               ) : (
                 <form onSubmit={handleVerifyCode} className="space-y-4">
                   <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl flex items-start gap-3">
                     <CheckCircle2 size={18} className="text-sky-600 shrink-0 mt-0.5" />
                     <div className="text-xs text-sky-800">
-                      <p className="font-semibold">Code sent to Telegram ({maskedId})</p>
+                      <p className="font-semibold">
+                        {maskedId
+                          ? `Code sent to Telegram (${maskedId})`
+                          : `Enter your 6-digit code from @${BOT_USERNAME}`}
+                      </p>
                       <p className="text-sky-700 mt-0.5">
-                        Open your chat with <strong>@Chammandhibot</strong> to get your 6-digit code.
+                        {maskedId
+                          ? `Check your Telegram chat with @${BOT_USERNAME} for your 6-digit verification code.`
+                          : `In Telegram, tap Start or send /login to @${BOT_USERNAME}, then paste the 6-digit code below.`}
                       </p>
                     </div>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                      Enter 6-Digit Code
+                      6-Digit Verification Code
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
                       className="input text-center text-xl tracking-[0.4em] font-mono font-bold"
                       placeholder="••••••"
                       maxLength={6}
@@ -325,8 +370,14 @@ export default function LoginPage() {
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => setCodeSent(false)}
-                      className="btn-secondary flex-1 py-2 text-xs"
+                      onClick={() => {
+                        setTelegramStep('choose');
+                        setTargetTgId('');
+                        setMaskedId('');
+                        setOtpCode('');
+                        setSendError(null);
+                      }}
+                      className="btn-secondary flex-1 py-2.5 text-xs"
                     >
                       Back
                     </button>
