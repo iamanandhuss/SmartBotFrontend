@@ -36,7 +36,7 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route element={<AppLayout />}>
             <Route path="/" element={<DashboardPage />} />
-            <Route path="/employees" element={<EmployeesPage />} />
+            <Route path="/employees" element={<ManagerOnly><EmployeesPage /></ManagerOnly>} />
             <Route path="/attendance" element={<AttendancePage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/admin-review" element={<ManagerOnly><AdminReviewPage /></ManagerOnly>} />

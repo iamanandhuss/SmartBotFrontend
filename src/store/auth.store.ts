@@ -3,19 +3,12 @@ import { persist } from 'zustand/middleware';
 import { User, AuthTokens } from '../types';
 import { apiPost, apiPut } from '../services/api.client';
 
-interface TelegramCodeVerifyPayload {
-  code: string;
-  telegramId?: string;
-  identifier?: string;
-}
-
 interface AuthState {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  loginWithTelegramCode: (payload: TelegramCodeVerifyPayload) => Promise<void>;
-  loginWithTelegramWidget: (widgetData: Record<string, any>) => Promise<void>;
+  loginWithPasskey: (employeeCode: string, passkey: string) => Promise<void>;
   updateMySchedule: (data: {
     usualTimeIn: string;
     usualTimeOut: string;
@@ -49,27 +42,13 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      loginWithTelegramCode: async ({ code, telegramId, identifier }: TelegramCodeVerifyPayload) => {
+      loginWithPasskey: async (employeeCode: string, passkey: string) => {
         set({ isLoading: true });
         try {
-          const result = await apiPost<{ user: User; tokens: AuthTokens }>('/auth/telegram/verify-code', {
-            code,
-            ...(telegramId ? { telegramId } : {}),
-            ...(identifier ? { identifier } : {}),
+          const result = await apiPost<{ user: User; tokens: AuthTokens }>('/auth/passkey-login', {
+            employeeCode,
+            passkey,
           });
-          localStorage.setItem('accessToken', result.tokens.accessToken);
-          localStorage.setItem('refreshToken', result.tokens.refreshToken);
-          set({ user: result.user, isAuthenticated: true, isLoading: false });
-        } catch (err) {
-          set({ isLoading: false });
-          throw err;
-        }
-      },
-
-      loginWithTelegramWidget: async (widgetData: Record<string, any>) => {
-        set({ isLoading: true });
-        try {
-          const result = await apiPost<{ user: User; tokens: AuthTokens }>('/auth/telegram/widget', widgetData);
           localStorage.setItem('accessToken', result.tokens.accessToken);
           localStorage.setItem('refreshToken', result.tokens.refreshToken);
           set({ user: result.user, isAuthenticated: true, isLoading: false });

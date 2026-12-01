@@ -53,16 +53,6 @@ export interface User {
   createdAt: string;
 }
 
-export interface TelegramEmployee {
-  id: string;
-  name: string;
-  employeeCode: string;
-  telegramId?: string | null;
-  telegramUsername?: string | null;
-  department?: string | null;
-  position?: string | null;
-}
-
 export interface WorkSchedule {
   id: string;
   weekday: Weekday;
@@ -77,6 +67,7 @@ export interface Employee {
   id: string;
   name: string;
   employeeCode: string;
+  hasPasskey?: boolean;
   telegramId?: string;
   telegramUsername?: string;
   email?: string;

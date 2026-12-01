@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, useMemo } from 'react';
-import { Search, PlusCircle, CheckCircle, XCircle, X, Clock, Edit2 } from 'lucide-react';
+import { Search, PlusCircle, CheckCircle, XCircle, X, Clock, Edit2, KeyRound, RefreshCw, Tag, UserCog } from 'lucide-react';
 import { apiGet, apiPost, apiPatch } from '../../services/api.client';
 import { Employee, Weekday, WorkSchedule } from '../../types';
 import toast from 'react-hot-toast';
@@ -15,6 +15,26 @@ const WEEKDAYS: Weekday[] = [
   'SUNDAY',
 ];
 
+const DEFAULT_GROUP_SUGGESTIONS = [
+  'General',
+  'Engineering',
+  'Operations',
+  'Sales',
+  'Support',
+  'Field Team',
+  'Morning Shift',
+  'Evening Shift',
+];
+
+function generateShortPasskey(length = 4): string {
+  const digits = '0123456789';
+  let result = '';
+  for (let i = 0; i < length; i++) {
+    result += digits[Math.floor(Math.random() * digits.length)];
+  }
+  return result;
+}
+
 interface EditableDaySchedule {
   weekday: Weekday;
   isWorkday: boolean;
@@ -27,6 +47,7 @@ interface EditableDaySchedule {
 export default function EmployeesPage() {
   const [search, setSearch] = useState('');
   const [isActive, setIsActive] = useState<string>('true');
+  const [departmentFilter, setDepartmentFilter] = useState<string>('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
 
@@ -37,6 +58,20 @@ export default function EmployeesPage() {
   const [bulkGrace, setBulkGrace] = useState(5);
   const [scheduleDraft, setScheduleDraft] = useState<EditableDaySchedule[]>([]);
 
+  // Passkey modal state
+  const [passkeyEmployee, setPasskeyEmployee] = useState<Employee | null>(null);
+  const [newPasskeyValue, setNewPasskeyValue] = useState('');
+
+  // Edit profile / classification modal state
+  const [editingProfileEmployee, setEditingProfileEmployee] = useState<Employee | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCode, setEditCode] = useState('');
+  const [editDepartment, setEditDepartment] = useState('');
+  const [editPosition, setEditPosition] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editTelegramId, setEditTelegramId] = useState('');
+  const [editTelegramUsername, setEditTelegramUsername] = useState('');
+
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -45,37 +80,114 @@ export default function EmployeesPage() {
       apiGet<{ data: Employee[]; meta: any }>('/employees', {
         search: search || undefined,
         isActive: isActive,
-        limit: 50,
+        limit: 100,
       }),
     staleTime: 30_000,
   });
 
-  const employees = useMemo(() => {
+  const allEmployees = useMemo(() => {
     return (data as unknown as Employee[]) ?? [];
   }, [data]);
+
+  const availableGroups = useMemo(() => {
+    const groups = new Set<string>();
+    allEmployees.forEach((emp) => {
+      if (emp.department && emp.department.trim()) {
+        groups.add(emp.department.trim());
+      }
+    });
+    return Array.from(groups).sort((a, b) => a.localeCompare(b));
+  }, [allEmployees]);
+
+  const groupSuggestions = useMemo(() => {
+    return Array.from(new Set([...availableGroups, ...DEFAULT_GROUP_SUGGESTIONS]));
+  }, [availableGroups]);
+
+  const employees = useMemo(() => {
+    if (departmentFilter === 'ALL') return allEmployees;
+    return allEmployees.filter(
+      (emp) => (emp.department?.trim() || 'General') === departmentFilter
+    );
+  }, [allEmployees, departmentFilter]);
 
   // Form State for Add Employee
   const [name, setName] = useState('');
   const [employeeCode, setEmployeeCode] = useState('');
+  const [passkey, setPasskey] = useState('');
+  const [showTelegramLink, setShowTelegramLink] = useState(false);
   const [telegramId, setTelegramId] = useState('');
   const [telegramUsername, setTelegramUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [department, setDepartment] = useState('Engineering');
+  const [department, setDepartment] = useState('General');
   const [position, setPosition] = useState('Staff');
   const [inTime, setInTime] = useState('09:00');
   const [outTime, setOutTime] = useState('18:00');
   const [graceMinutes, setGraceMinutes] = useState(5);
 
+  const suggestNextEmployeeCode = () => {
+    let maxNum = 0;
+    allEmployees.forEach((emp) => {
+      const m = /^EMP(\d+)$/i.exec(emp.employeeCode || '');
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    return `EMP${String(maxNum + 1).padStart(3, '0')}`;
+  };
+
+  const openAddEmployeeModal = () => {
+    resetForm();
+    setEmployeeCode(suggestNextEmployeeCode());
+    setPasskey(generateShortPasskey(4));
+    setShowAddModal(true);
+  };
+
   const createMutation = useMutation({
     mutationFn: (newEmp: any) => apiPost('/employees', newEmp),
-    onSuccess: () => {
-      toast.success('Employee created successfully!');
+    onSuccess: (_res, variables) => {
+      toast.success(`Employee created! Code: ${variables.employeeCode} • Passkey: ${variables.passkey}`);
       queryClient.invalidateQueries({ queryKey: ['employees'] });
       setShowAddModal(false);
       resetForm();
     },
     onError: (err: any) => {
       const msg = err?.response?.data?.error?.message || 'Failed to create employee';
+      toast.error(msg);
+    },
+  });
+
+  const setPasskeyMutation = useMutation({
+    mutationFn: ({ id, passkey }: { id: string; passkey: string }) =>
+      apiPatch(`/employees/${id}/passkey`, { passkey }),
+    onSuccess: (_, variables) => {
+      toast.success(`Passkey updated for ${passkeyEmployee?.employeeCode}!`);
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      if (selectedEmployee && selectedEmployee.id === variables.id) {
+        setSelectedEmployee({ ...selectedEmployee, hasPasskey: true });
+      }
+      setPasskeyEmployee(null);
+      setNewPasskeyValue('');
+    },
+    onError: (err: any) => {
+      const msg = err?.response?.data?.error?.message || 'Failed to update passkey';
+      toast.error(msg);
+    },
+  });
+
+  const updateProfileMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: any }) =>
+      apiPatch(`/employees/${id}`, payload),
+    onSuccess: (updated: any) => {
+      toast.success('Employee profile & classification updated!');
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      if (selectedEmployee && updated && selectedEmployee.id === updated.id) {
+        setSelectedEmployee(updated);
+      }
+      setEditingProfileEmployee(null);
+    },
+    onError: (err: any) => {
+      const msg = err?.response?.data?.error?.message || 'Failed to update employee';
       toast.error(msg);
     },
   });
@@ -122,20 +234,42 @@ export default function EmployeesPage() {
   const resetForm = () => {
     setName('');
     setEmployeeCode('');
+    setPasskey('');
+    setShowTelegramLink(false);
     setTelegramId('');
     setTelegramUsername('');
     setEmail('');
-    setDepartment('Engineering');
+    setDepartment('General');
     setPosition('Staff');
     setInTime('09:00');
     setOutTime('18:00');
     setGraceMinutes(5);
   };
 
+  const openPasskeyModal = (emp: Employee) => {
+    setPasskeyEmployee(emp);
+    setNewPasskeyValue(generateShortPasskey(4));
+  };
+
+  const openProfileEditor = (emp: Employee) => {
+    setEditingProfileEmployee(emp);
+    setEditName(emp.name);
+    setEditCode(emp.employeeCode);
+    setEditDepartment(emp.department || 'General');
+    setEditPosition(emp.position || 'Staff');
+    setEditEmail(emp.email || '');
+    setEditTelegramId(emp.telegramId || '');
+    setEditTelegramUsername(emp.telegramUsername || '');
+  };
+
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !employeeCode) {
-      toast.error('Please fill in required fields');
+    if (!name.trim() || !employeeCode.trim()) {
+      toast.error('Please enter Full Name and Employee Code');
+      return;
+    }
+    if (passkey.trim().length < 4) {
+      toast.error('Short Passkey must be at least 4 characters');
       return;
     }
 
@@ -149,13 +283,14 @@ export default function EmployeesPage() {
     }));
 
     createMutation.mutate({
-      name,
-      employeeCode,
-      telegramId: telegramId || undefined,
-      telegramUsername: telegramUsername || undefined,
-      email: email || undefined,
-      department,
-      position,
+      name: name.trim(),
+      employeeCode: employeeCode.trim(),
+      passkey: passkey.trim(),
+      telegramId: telegramId.trim() || undefined,
+      telegramUsername: telegramUsername.trim() || undefined,
+      email: email.trim() || undefined,
+      department: department.trim() || 'General',
+      position: position.trim() || 'Staff',
       schedule,
     });
   };
@@ -246,13 +381,13 @@ export default function EmployeesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Employees & Work Schedules</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Employees, Groups &amp; Passkeys</h1>
           <p className="text-xs sm:text-sm text-gray-500">
-            Configure employee profiles, Telegram accounts, and regular Time In / Time Out schedules
+            Classify users by group, assign Employee Codes &amp; short Passkeys, and manage Time In / Time Out schedules
           </p>
         </div>
         <button
-          onClick={() => setShowAddModal(true)}
+          onClick={openAddEmployeeModal}
           className="btn-primary flex items-center justify-center gap-2 w-full sm:w-auto text-sm"
         >
           <PlusCircle size={16} />
@@ -268,11 +403,21 @@ export default function EmployeesPage() {
             <input
               type="text"
               className="input pl-9"
-              placeholder="Search by name, code, or username..."
+              placeholder="Search by name, code, or group..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
+          <select
+            className="input w-full sm:w-auto"
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+          >
+            <option value="ALL">All Groups / Classifications</option>
+            {availableGroups.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
+          </select>
           <select
             className="input w-full sm:w-auto"
             value={isActive}
@@ -300,12 +445,12 @@ export default function EmployeesPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-gray-900 text-sm">{emp.name}</span>
-                        <span className="font-mono text-[11px] bg-gray-100 text-gray-700 px-1.5 py-0.5 rounded font-semibold">
+                        <span className="font-mono text-[11px] bg-gray-100 text-gray-800 px-1.5 py-0.5 rounded font-semibold">
                           {emp.employeeCode}
                         </span>
                       </div>
                       <p className="text-xs text-gray-500 mt-0.5 truncate">
-                        {emp.department || 'General'} {emp.email ? `• ${emp.email}` : ''}
+                        {emp.department || 'General'} {emp.position ? `• ${emp.position}` : ''}
                       </p>
                     </div>
                     {emp.isActive ? (
@@ -323,28 +468,37 @@ export default function EmployeesPage() {
                     <span className="font-mono font-semibold text-gray-800 bg-gray-100 px-2 py-1 rounded">
                       ⏱ {getScheduleSummary(emp)}
                     </span>
-                    {emp.telegramId ? (
-                      <span className="bg-blue-50 text-blue-700 px-2 py-1 rounded font-mono font-medium">
-                        TG: {emp.telegramId}
+                    {emp.hasPasskey ? (
+                      <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded font-medium inline-flex items-center gap-1">
+                        <KeyRound size={11} /> Passkey Set
                       </span>
                     ) : (
-                      <span className="text-gray-400 italic">TG Not Linked</span>
+                      <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-1 rounded font-medium inline-flex items-center gap-1">
+                        <KeyRound size={11} /> No Passkey
+                      </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    <button
+                      onClick={() => openPasskeyModal(emp)}
+                      className="py-2 px-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center justify-center gap-1"
+                    >
+                      <KeyRound size={12} />
+                      Passkey
+                    </button>
                     <button
                       onClick={() => openScheduleEditor(emp)}
-                      className="py-2 px-3 rounded-lg bg-brand-50 text-brand-700 border border-brand-200 text-xs font-semibold flex items-center justify-center gap-1.5"
+                      className="py-2 px-2 rounded-lg bg-brand-50 text-brand-700 border border-brand-200 text-xs font-semibold flex items-center justify-center gap-1"
                     >
-                      <Edit2 size={13} />
-                      Set Hours
+                      <Edit2 size={12} />
+                      Hours
                     </button>
                     <button
                       onClick={() => setSelectedEmployee(emp)}
-                      className="py-2 px-3 rounded-lg bg-gray-100 text-gray-700 text-xs font-semibold text-center"
+                      className="py-2 px-2 rounded-lg bg-gray-100 text-gray-700 text-xs font-semibold text-center"
                     >
-                      View Details
+                      Details
                     </button>
                   </div>
                 </div>
@@ -356,7 +510,7 @@ export default function EmployeesPage() {
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    {['Code', 'Name', 'Department', 'Telegram ID', 'Regular Time In / Out', 'Status', 'Actions'].map((h) => (
+                    {['Code', 'Name', 'Group / Classification', 'Passkey', 'Regular Time In / Out', 'Status', 'Actions'].map((h) => (
                       <th key={h} className="text-left py-3 px-4 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                         {h}
                       </th>
@@ -366,20 +520,38 @@ export default function EmployeesPage() {
                 <tbody className="divide-y divide-gray-50">
                   {employees.map((emp) => (
                     <tr key={emp.id} className="hover:bg-gray-50">
-                      <td className="py-3 px-4 font-mono text-xs text-gray-700 font-semibold">{emp.employeeCode}</td>
+                      <td className="py-3 px-4 font-mono text-xs text-gray-800 font-bold">{emp.employeeCode}</td>
                       <td className="py-3 px-4">
                         <div className="font-medium text-gray-900">{emp.name}</div>
                         {emp.email && <div className="text-xs text-gray-400">{emp.email}</div>}
                       </td>
-                      <td className="py-3 px-4 text-gray-600">{emp.department ?? '—'}</td>
-                      <td className="py-3 px-4 font-mono text-xs text-gray-500">
-                        {emp.telegramId ? (
-                          <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded font-medium">
-                            {emp.telegramId}
-                          </span>
-                        ) : (
-                          <span className="text-gray-400 italic">Not Linked</span>
+                      <td className="py-3 px-4">
+                        <div className="inline-flex items-center gap-1 bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded text-xs font-medium">
+                          <Tag size={11} />
+                          {emp.department || 'General'}
+                        </div>
+                        {emp.position && (
+                          <div className="text-[11px] text-gray-400 mt-0.5">{emp.position}</div>
                         )}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          {emp.hasPasskey ? (
+                            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center gap-1">
+                              <KeyRound size={11} /> Active
+                            </span>
+                          ) : (
+                            <span className="bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded text-xs font-medium">
+                              Not Set
+                            </span>
+                          )}
+                          <button
+                            onClick={() => openPasskeyModal(emp)}
+                            className="text-xs font-semibold text-brand-600 hover:underline"
+                          >
+                            {emp.hasPasskey ? 'Reset' : 'Set'}
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
@@ -409,11 +581,18 @@ export default function EmployeesPage() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <button
+                            onClick={() => openProfileEditor(emp)}
+                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                          >
+                            <UserCog size={12} />
+                            Edit
+                          </button>
+                          <button
                             onClick={() => openScheduleEditor(emp)}
                             className="text-xs font-semibold text-brand-600 hover:text-brand-800 flex items-center gap-1"
                           >
                             <Edit2 size={12} />
-                            Set Hours
+                            Hours
                           </button>
                           <button
                             onClick={() => setSelectedEmployee(emp)}
@@ -656,13 +835,16 @@ export default function EmployeesPage() {
       )}
 
       {/* ──────────────────────────────────────────────────────────────────────────
-          MODAL 2: ADD EMPLOYEE MODAL
+          MODAL 2: ADD EMPLOYEE MODAL (Code, Classification & Short Passkey)
          ────────────────────────────────────────────────────────────────────────── */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
           <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="text-lg font-bold text-gray-900">Add New Employee</h3>
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">Add Team Member</h3>
+                <p className="text-xs text-gray-500">Create a classified user with Employee Code &amp; Short Passkey</p>
+              </div>
               <button
                 onClick={() => setShowAddModal(false)}
                 className="text-gray-400 hover:text-gray-600"
@@ -689,55 +871,65 @@ export default function EmployeesPage() {
                   <input
                     type="text"
                     required
-                    className="input text-sm font-mono"
-                    placeholder="e.g. EMP002"
+                    className="input text-sm font-mono uppercase"
+                    placeholder="e.g. EMP002 or DEV01"
                     value={employeeCode}
                     onChange={(e) => setEmployeeCode(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Telegram User ID</label>
-                  <input
-                    type="text"
-                    className="input text-sm font-mono"
-                    placeholder="e.g. 7990298975"
-                    value={telegramId}
-                    onChange={(e) => setTelegramId(e.target.value)}
-                  />
-                  <span className="text-[10px] text-gray-400">Unique numeric Telegram sender ID</span>
+              <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                    <KeyRound size={13} /> Short Sign-In Passkey *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setPasskey(generateShortPasskey(4))}
+                    className="text-[11px] font-semibold text-amber-800 hover:text-amber-950 inline-flex items-center gap-1"
+                  >
+                    <RefreshCw size={11} /> Generate PIN
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Telegram Username</label>
-                  <input
-                    type="text"
-                    className="input text-sm font-mono"
-                    placeholder="e.g. anandhu_dev"
-                    value={telegramUsername}
-                    onChange={(e) => setTelegramUsername(e.target.value)}
-                  />
-                </div>
+                <input
+                  type="text"
+                  required
+                  minLength={4}
+                  maxLength={32}
+                  className="input text-sm font-mono tracking-widest bg-white"
+                  placeholder="Min 4 chars (e.g. 4829)"
+                  value={passkey}
+                  onChange={(e) => setPasskey(e.target.value)}
+                />
+                <p className="text-[11px] text-amber-800">
+                  Share this Code (<strong>{employeeCode || 'CODE'}</strong>) and Passkey with the user to sign in.
+                </p>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Department</label>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Group / Classification</label>
                   <input
                     type="text"
+                    list="group-classifications"
                     className="input text-sm"
-                    placeholder="e.g. Engineering"
+                    placeholder="e.g. Sales, Team A, Shift 1"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
                   />
+                  <datalist id="group-classifications">
+                    {groupSuggestions.map((g) => (
+                      <option key={g} value={g} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Position</label>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Category / Position</label>
                   <input
                     type="text"
                     className="input text-sm"
-                    placeholder="e.g. Developer"
+                    placeholder="e.g. Staff, Lead"
                     value={position}
                     onChange={(e) => setPosition(e.target.value)}
                   />
@@ -745,7 +937,7 @@ export default function EmployeesPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Email Address</label>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Email Address (Optional)</label>
                 <input
                   type="email"
                   className="input text-sm"
@@ -753,6 +945,42 @@ export default function EmployeesPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
+              </div>
+
+              {/* Optional Telegram link for Group Check-ins */}
+              <div className="border rounded-lg p-3 bg-gray-50">
+                <button
+                  type="button"
+                  onClick={() => setShowTelegramLink((v) => !v)}
+                  className="text-xs font-semibold text-gray-600 hover:text-gray-900 flex items-center justify-between w-full"
+                >
+                  <span>Optional: Link Telegram (for group check-in messages)</span>
+                  <span>{showTelegramLink ? 'Hide' : 'Add'}</span>
+                </button>
+                {showTelegramLink && (
+                  <div className="grid grid-cols-2 gap-3 mt-3">
+                    <div>
+                      <label className="block text-[11px] text-gray-500 mb-1">Telegram User ID</label>
+                      <input
+                        type="text"
+                        className="input text-xs font-mono bg-white"
+                        placeholder="e.g. 7990298975"
+                        value={telegramId}
+                        onChange={(e) => setTelegramId(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-gray-500 mb-1">Telegram @username</label>
+                      <input
+                        type="text"
+                        className="input text-xs font-mono bg-white"
+                        placeholder="e.g. anandhu_dev"
+                        value={telegramUsername}
+                        onChange={(e) => setTelegramUsername(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Regular Schedule Settings */}
@@ -844,15 +1072,32 @@ export default function EmployeesPage() {
             {/* Employee Details Grid */}
             <div className="grid grid-cols-2 gap-4 text-xs bg-gray-50 p-3 rounded-lg">
               <div>
-                <span className="text-gray-400 block">Telegram ID:</span>
-                <span className="font-mono font-medium text-gray-800">
-                  {selectedEmployee.telegramId || 'Not linked'}
-                </span>
+                <span className="text-gray-400 block">Employee Code:</span>
+                <span className="font-mono font-bold text-gray-900">{selectedEmployee.employeeCode}</span>
               </div>
               <div>
-                <span className="text-gray-400 block">Telegram Username:</span>
-                <span className="font-mono font-medium text-gray-800">
-                  {selectedEmployee.telegramUsername ? `@${selectedEmployee.telegramUsername}` : 'None'}
+                <span className="text-gray-400 block">Sign-In Passkey:</span>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className={selectedEmployee.hasPasskey ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                    {selectedEmployee.hasPasskey ? 'Configured' : 'Not Set'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openPasskeyModal(selectedEmployee)}
+                    className="text-brand-600 hover:underline font-semibold"
+                  >
+                    {selectedEmployee.hasPasskey ? 'Reset' : 'Set Passkey'}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <span className="text-gray-400 block">Group / Classification:</span>
+                <span className="font-medium text-gray-800">{selectedEmployee.department || 'General'}</span>
+              </div>
+              <div>
+                <span className="text-gray-400 block">Status:</span>
+                <span className={selectedEmployee.isActive ? 'text-green-600 font-semibold' : 'text-red-600 font-semibold'}>
+                  {selectedEmployee.isActive ? 'Active' : 'Inactive'}
                 </span>
               </div>
               <div>
@@ -860,9 +1105,13 @@ export default function EmployeesPage() {
                 <span className="text-gray-800">{selectedEmployee.email || '—'}</span>
               </div>
               <div>
-                <span className="text-gray-400 block">Status:</span>
-                <span className={selectedEmployee.isActive ? 'text-green-600 font-semibold' : 'text-red-600 font-semibold'}>
-                  {selectedEmployee.isActive ? 'Active' : 'Inactive'}
+                <span className="text-gray-400 block">Telegram Link:</span>
+                <span className="font-mono text-gray-800">
+                  {selectedEmployee.telegramId
+                    ? `${selectedEmployee.telegramId}${selectedEmployee.telegramUsername ? ` (@${selectedEmployee.telegramUsername})` : ''}`
+                    : selectedEmployee.telegramUsername
+                      ? `@${selectedEmployee.telegramUsername}`
+                      : 'Not linked'}
                 </span>
               </div>
             </div>
@@ -918,23 +1167,36 @@ export default function EmployeesPage() {
             </div>
 
             {/* Action buttons */}
-            <div className="flex justify-between items-center pt-3 border-t">
-              <button
-                type="button"
-                onClick={() =>
-                  toggleStatusMutation.mutate({
-                    id: selectedEmployee.id,
-                    active: !selectedEmployee.isActive,
-                  })
-                }
-                className={`text-xs px-3 py-1.5 rounded font-medium border ${
-                  selectedEmployee.isActive
-                    ? 'border-red-200 text-red-600 hover:bg-red-50'
-                    : 'border-green-200 text-green-600 hover:bg-green-50'
-                }`}
-              >
-                {selectedEmployee.isActive ? 'Deactivate Employee' : 'Activate Employee'}
-              </button>
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    toggleStatusMutation.mutate({
+                      id: selectedEmployee.id,
+                      active: !selectedEmployee.isActive,
+                    })
+                  }
+                  className={`text-xs px-3 py-1.5 rounded font-medium border ${
+                    selectedEmployee.isActive
+                      ? 'border-red-200 text-red-600 hover:bg-red-50'
+                      : 'border-green-200 text-green-600 hover:bg-green-50'
+                  }`}
+                >
+                  {selectedEmployee.isActive ? 'Deactivate' : 'Activate'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const emp = selectedEmployee;
+                    setSelectedEmployee(null);
+                    openProfileEditor(emp);
+                  }}
+                  className="text-xs px-3 py-1.5 rounded font-medium border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                >
+                  Edit Classification / Profile
+                </button>
+              </div>
               <button
                 onClick={() => setSelectedEmployee(null)}
                 className="btn-secondary text-xs"
@@ -942,6 +1204,231 @@ export default function EmployeesPage() {
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ──────────────────────────────────────────────────────────────────────────
+          MODAL 4: SET / RESET SHORT PASSKEY
+         ────────────────────────────────────────────────────────────────────────── */}
+      {passkeyEmployee && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-sm w-full p-5 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5">
+                  <KeyRound size={17} className="text-amber-600" />
+                  Set Staff Passkey
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  {passkeyEmployee.name} ({passkeyEmployee.employeeCode})
+                </p>
+              </div>
+              <button
+                onClick={() => setPasskeyEmployee(null)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (newPasskeyValue.trim().length < 4) {
+                  toast.error('Passkey must be at least 4 characters');
+                  return;
+                }
+                setPasskeyMutation.mutate({
+                  id: passkeyEmployee.id,
+                  passkey: newPasskeyValue.trim(),
+                });
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-gray-700">New Short Passkey *</label>
+                  <button
+                    type="button"
+                    onClick={() => setNewPasskeyValue(generateShortPasskey(4))}
+                    className="text-xs font-semibold text-brand-600 hover:underline inline-flex items-center gap-1"
+                  >
+                    <RefreshCw size={11} /> Random 4-Digit
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  minLength={4}
+                  maxLength={32}
+                  className="input text-center text-lg font-mono font-bold tracking-widest"
+                  value={newPasskeyValue}
+                  onChange={(e) => setNewPasskeyValue(e.target.value)}
+                  autoFocus
+                />
+                <p className="text-[11px] text-gray-500 mt-1.5">
+                  The employee signs in at <code>/login</code> using code{' '}
+                  <strong className="font-mono">{passkeyEmployee.employeeCode}</strong> and this passkey.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t">
+                <button
+                  type="button"
+                  onClick={() => setPasskeyEmployee(null)}
+                  className="btn-secondary text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={setPasskeyMutation.isPending}
+                  className="btn-primary text-xs"
+                >
+                  {setPasskeyMutation.isPending ? 'Saving...' : 'Save Passkey'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ──────────────────────────────────────────────────────────────────────────
+          MODAL 5: EDIT PROFILE & CLASSIFICATION
+         ────────────────────────────────────────────────────────────────────────── */}
+      {editingProfileEmployee && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">Edit Employee &amp; Classification</h3>
+                <p className="text-xs text-gray-500 mt-0.5">{editingProfileEmployee.name}</p>
+              </div>
+              <button
+                onClick={() => setEditingProfileEmployee(null)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                updateProfileMutation.mutate({
+                  id: editingProfileEmployee.id,
+                  payload: {
+                    name: editName.trim(),
+                    employeeCode: editCode.trim(),
+                    department: editDepartment.trim() || 'General',
+                    position: editPosition.trim() || 'Staff',
+                    email: editEmail.trim(),
+                    telegramId: editTelegramId.trim(),
+                    telegramUsername: editTelegramUsername.trim(),
+                  },
+                });
+              }}
+              className="space-y-3.5"
+            >
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    required
+                    className="input text-sm"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Employee Code *</label>
+                  <input
+                    type="text"
+                    required
+                    className="input text-sm font-mono uppercase"
+                    value={editCode}
+                    onChange={(e) => setEditCode(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Group / Classification</label>
+                  <input
+                    type="text"
+                    list="edit-group-classifications"
+                    className="input text-sm"
+                    value={editDepartment}
+                    onChange={(e) => setEditDepartment(e.target.value)}
+                  />
+                  <datalist id="edit-group-classifications">
+                    {groupSuggestions.map((g) => (
+                      <option key={g} value={g} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Category / Position</label>
+                  <input
+                    type="text"
+                    className="input text-sm"
+                    value={editPosition}
+                    onChange={(e) => setEditPosition(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Email (Optional)</label>
+                <input
+                  type="email"
+                  className="input text-sm"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Telegram ID (Optional)</label>
+                  <input
+                    type="text"
+                    className="input text-xs font-mono"
+                    value={editTelegramId}
+                    onChange={(e) => setEditTelegramId(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Telegram @username</label>
+                  <input
+                    type="text"
+                    className="input text-xs font-mono"
+                    value={editTelegramUsername}
+                    onChange={(e) => setEditTelegramUsername(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t">
+                <button
+                  type="button"
+                  onClick={() => setEditingProfileEmployee(null)}
+                  className="btn-secondary text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updateProfileMutation.isPending}
+                  className="btn-primary text-xs"
+                >
+                  {updateProfileMutation.isPending ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

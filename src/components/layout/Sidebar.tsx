@@ -51,11 +51,11 @@ export function Sidebar() {
       </p>
       <div className="flex flex-wrap gap-1 mt-1.5">
         <span className="inline-block px-2 py-0.5 bg-brand-700 rounded text-[11px] font-medium text-brand-200">
-          {user?.role === 'VIEWER' && user?.employeeId ? 'EMPLOYEE' : user?.role}
+          {user?.role === 'VIEWER' && user?.employeeId ? 'STAFF' : user?.role}
         </span>
-        {(user?.telegramId || user?.employee?.telegramId) && (
-          <span className="inline-block px-1.5 py-0.5 bg-sky-900/60 border border-sky-600/50 rounded text-[10px] text-sky-200 font-mono">
-            TG: {user?.telegramId || user?.employee?.telegramId}
+        {user?.employee?.department && (
+          <span className="inline-block px-1.5 py-0.5 bg-indigo-900/60 border border-indigo-500/40 rounded text-[10px] text-indigo-200 font-medium">
+            {user.employee.department}
           </span>
         )}
       </div>
