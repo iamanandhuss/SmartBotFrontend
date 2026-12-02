@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/auth.store';
 import { apiGet } from '../../services/api.client';
@@ -21,6 +22,7 @@ export default function LoginPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const { login, loginWithPasskey, isLoading } = useAuthStore();
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -49,10 +51,15 @@ export default function LoginPage() {
     setFormError(null);
     try {
       await loginWithPasskey(cleanCode, cleanKey);
+      queryClient.clear();
       toast.success('Signed in successfully');
       navigate('/attendance');
     } catch (err: any) {
-      const msg = err?.response?.data?.error?.message ?? 'Invalid Employee Code or Passkey';
+      const msg =
+        err?.response?.data?.error?.message ??
+        (err?.code === 'ECONNABORTED'
+          ? 'Server is waking up — please wait a few seconds and try again.'
+          : 'Invalid Employee Code or Passkey');
       setFormError(msg);
       toast.error(msg);
     }
@@ -63,10 +70,15 @@ export default function LoginPage() {
     setFormError(null);
     try {
       await login(email.trim(), password);
+      queryClient.clear();
       toast.success('Signed in as Administrator');
       navigate('/');
     } catch (err: any) {
-      const msg = err?.response?.data?.error?.message ?? 'Login failed';
+      const msg =
+        err?.response?.data?.error?.message ??
+        (err?.code === 'ECONNABORTED'
+          ? 'Server is waking up — please wait a few seconds and try again.'
+          : 'Login failed');
       setFormError(msg);
       toast.error(msg);
     }
@@ -143,7 +155,7 @@ export default function LoginPage() {
                 </label>
                 <input
                   type="text"
-                  className="input text-sm font-mono uppercase tracking-wider"
+                  className="input text-sm font-mono tracking-wider"
                   value={employeeCode}
                   onChange={(e) => setEmployeeCode(e.target.value)}
                   placeholder="e.g. EMP001"

@@ -2,30 +2,52 @@ import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'ax
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '') || '/api/v1';
 
+const AUTH_PUBLIC_ENDPOINTS = [
+  '/auth/login',
+  '/auth/passkey-login',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/setup-status',
+];
+
+function isPublicAuthRequest(url?: string): boolean {
+  if (!url) return false;
+  return AUTH_PUBLIC_ENDPOINTS.some((ep) => url === ep || url.endsWith(ep));
+}
+
+function redirectToLoginIfNeeded(): void {
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+  if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
+    window.location.href = '/login';
+  }
+}
+
 function createApiClient(): AxiosInstance {
   const client = axios.create({
     baseURL: BASE_URL,
     headers: { 'Content-Type': 'application/json' },
-    timeout: 15000,
+    timeout: 45000,
   });
 
-  // Request interceptor: attach token
+  // Request interceptor: attach token for authenticated routes only
   client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-    const token = localStorage.getItem('accessToken');
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (!isPublicAuthRequest(config.url)) {
+      const token = localStorage.getItem('accessToken');
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
     }
     return config;
   });
 
-  // Response interceptor: handle 401, extract data
+  // Response interceptor: handle 401 on protected routes without hijacking login/register errors
   client.interceptors.response.use(
     (response) => response,
     async (error: AxiosError) => {
-      if (error.response?.status === 401) {
-        // Try refresh token
+      if (error.response?.status === 401 && !isPublicAuthRequest(error.config?.url)) {
         const refreshToken = localStorage.getItem('refreshToken');
-        if (refreshToken && error.config?.url !== '/auth/refresh') {
+        if (refreshToken) {
           try {
             const { data } = await axios.post(`${BASE_URL}/auth/refresh`, { refreshToken });
             const { accessToken } = data.data;
@@ -35,14 +57,10 @@ function createApiClient(): AxiosInstance {
               return client.request(error.config);
             }
           } catch {
-            localStorage.removeItem('accessToken');
-            localStorage.removeItem('refreshToken');
-            window.location.href = '/login';
+            redirectToLoginIfNeeded();
           }
         } else {
-          localStorage.removeItem('accessToken');
-          localStorage.removeItem('refreshToken');
-          window.location.href = '/login';
+          redirectToLoginIfNeeded();
         }
       }
       return Promise.reject(error);
