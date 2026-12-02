@@ -10,6 +10,8 @@ import EmployeesPage from './pages/Employees/EmployeesPage';
 import AttendancePage from './pages/Attendance/AttendancePage';
 import ReportsPage from './pages/Reports/ReportsPage';
 import AdminReviewPage from './pages/AdminReview/AdminReviewPage';
+import PlannedLeavesPage from './pages/Leaves/PlannedLeavesPage';
+import StrengthCalendarPage from './pages/StrengthCalendar/StrengthCalendarPage';
 import { useAuthStore } from './store/auth.store';
 
 function ManagerOnly({ children }: { children: React.ReactNode }) {
@@ -38,6 +40,8 @@ export default function App() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/employees" element={<ManagerOnly><EmployeesPage /></ManagerOnly>} />
             <Route path="/attendance" element={<AttendancePage />} />
+            <Route path="/planned-leaves" element={<PlannedLeavesPage />} />
+            <Route path="/strength-calendar" element={<ManagerOnly><StrengthCalendarPage /></ManagerOnly>} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/admin-review" element={<ManagerOnly><AdminReviewPage /></ManagerOnly>} />
             <Route path="*" element={<Navigate to="/" replace />} />

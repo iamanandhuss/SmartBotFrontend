@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from './api.client';
+import { apiGet, apiPost, apiDelete } from './api.client';
 import { DashboardSummary, AttendanceRecord, AttendanceEvent } from '../types';
 
 export const attendanceService = {
@@ -70,6 +70,25 @@ export const attendanceService = {
 
   reviewLeave: (id: string, action: 'APPROVE' | 'REJECT') =>
     apiPost<import('../types').LeavePermissionRecord>(`/attendance/leaves/${id}/review`, { action }),
+
+  getPreallocatedLeaves: (params?: { employeeId?: string; year?: number }) =>
+    apiGet<import('../types').PreallocatedLeavesResponse>('/attendance/preallocated-leaves', params),
+
+  createPreallocatedLeaves: (data: {
+    dates?: string[];
+    startDate?: string;
+    endDate?: string;
+    type: import('../types').LeaveType;
+    description?: string;
+    skipNonWorkdays?: boolean;
+    employeeId?: string;
+  }) => apiPost<import('../types').CreatePreallocatedLeavesResult>('/attendance/preallocated-leaves', data),
+
+  deletePreallocatedLeave: (id: string) =>
+    apiDelete<{ deletedId: string; date: string }>(`/attendance/preallocated-leaves/${id}`),
+
+  getStrengthCalendar: (params: { year: number; month: number; department?: string }) =>
+    apiGet<import('../types').StrengthCalendarResponse>('/attendance/strength-calendar', params),
 };
 
 export const reportsService = {

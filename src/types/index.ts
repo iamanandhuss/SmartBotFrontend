@@ -47,6 +47,7 @@ export interface User {
     telegramUsername?: string | null;
     department?: string | null;
     position?: string | null;
+    annualLeaveQuota?: number | null;
     workSchedules?: WorkSchedule[];
   } | null;
   lastLoginAt?: string;
@@ -74,6 +75,7 @@ export interface Employee {
   phone?: string;
   department?: string;
   position?: string;
+  annualLeaveQuota?: number | null;
   isActive: boolean;
   joinedAt: string;
   workSchedules: WorkSchedule[];
@@ -169,11 +171,13 @@ export interface LeavePermissionRecord {
   type: LeaveType;
   description?: string;
   isFullDay: boolean;
+  isPreallocated?: boolean;
   startTime?: string;
   endTime?: string;
   status: ReviewStatus;
   approvedBy?: string;
   approvedAt?: string;
+  leaveDmSentAt?: string | null;
   createdAt: string;
   employee?: Pick<Employee, 'id' | 'name' | 'employeeCode' | 'department'>;
 }
@@ -277,6 +281,93 @@ export interface MobileHomeResponse {
   punctuality: PunctualityStats;
   pendingRegularizationsCount: number;
   pendingLeavesCount: number;
+  upcomingPreallocatedLeaves?: LeavePermissionRecord[];
+}
+
+export interface LeaveBalanceSummary {
+  year: number;
+  annualLeaveQuota: number | null;
+  usedDays: number;
+  pastOrTodayDays: number;
+  upcomingDays: number;
+  remainingDays: number | null;
+}
+
+export interface PreallocatedLeavesResponse {
+  balance: LeaveBalanceSummary;
+  leaves: (LeavePermissionRecord & {
+    employee?: Pick<Employee, 'id' | 'name' | 'employeeCode' | 'department' | 'telegramId' | 'annualLeaveQuota'>;
+  })[];
+}
+
+export interface CreatePreallocatedLeavesResult {
+  created: LeavePermissionRecord[];
+  skippedDates: Array<{ date: string; reason: string }>;
+  balance: LeaveBalanceSummary;
+  includesToday: boolean;
+}
+
+export interface StrengthCalendarDay {
+  date: string;
+  dayOfMonth: number;
+  weekday: Weekday;
+  totalStaff: number;
+  scheduledStaff: number;
+  activeStrength: number;
+  strengthPercent: number | null;
+  onLeaveCount: number;
+  preallocatedLeaveCount: number;
+  pendingLeaveCount: number;
+  partialPermissionCount: number;
+  presentCount: number;
+  availableList: Array<{
+    employeeId: string;
+    name: string;
+    employeeCode: string;
+    department?: string | null;
+    position?: string | null;
+    scheduledInTime: string;
+    scheduledOutTime: string;
+  }>;
+  onLeaveList: Array<{
+    id: string;
+    employeeId: string;
+    name: string;
+    employeeCode: string;
+    department?: string | null;
+    position?: string | null;
+    type: string;
+    description?: string | null;
+    isFullDay: boolean;
+    isPreallocated: boolean;
+    startTime?: string | null;
+    endTime?: string | null;
+    status: string;
+    leaveDmSentAt?: string | null;
+  }>;
+  offDayList: Array<{
+    employeeId: string;
+    name: string;
+    employeeCode: string;
+    department?: string | null;
+  }>;
+}
+
+export interface StrengthCalendarResponse {
+  year: number;
+  month: number;
+  department: string;
+  departments: string[];
+  totalEmployees: number;
+  summary: {
+    avgStrengthPercent: number;
+    minActiveStrength: number;
+    minStrengthDate: string | null;
+    peakLeaveDate: string | null;
+    peakLeaveCount: number;
+    totalPreallocatedLeavesInMonth: number;
+  };
+  days: StrengthCalendarDay[];
 }
 
 export interface PunchResponse {

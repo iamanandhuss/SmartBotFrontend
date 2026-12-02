@@ -71,6 +71,7 @@ export default function EmployeesPage() {
   const [editEmail, setEditEmail] = useState('');
   const [editTelegramId, setEditTelegramId] = useState('');
   const [editTelegramUsername, setEditTelegramUsername] = useState('');
+  const [editAnnualLeaveQuota, setEditAnnualLeaveQuota] = useState('');
 
   const queryClient = useQueryClient();
 
@@ -120,6 +121,7 @@ export default function EmployeesPage() {
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('General');
   const [position, setPosition] = useState('Staff');
+  const [annualLeaveQuota, setAnnualLeaveQuota] = useState('');
   const [inTime, setInTime] = useState('09:00');
   const [outTime, setOutTime] = useState('18:00');
   const [graceMinutes, setGraceMinutes] = useState(5);
@@ -241,6 +243,7 @@ export default function EmployeesPage() {
     setEmail('');
     setDepartment('General');
     setPosition('Staff');
+    setAnnualLeaveQuota('');
     setInTime('09:00');
     setOutTime('18:00');
     setGraceMinutes(5);
@@ -260,6 +263,11 @@ export default function EmployeesPage() {
     setEditEmail(emp.email || '');
     setEditTelegramId(emp.telegramId || '');
     setEditTelegramUsername(emp.telegramUsername || '');
+    setEditAnnualLeaveQuota(
+      emp.annualLeaveQuota !== undefined && emp.annualLeaveQuota !== null
+        ? String(emp.annualLeaveQuota)
+        : ''
+    );
   };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
@@ -291,6 +299,7 @@ export default function EmployeesPage() {
       email: email.trim() || undefined,
       department: department.trim() || 'General',
       position: position.trim() || 'Staff',
+      annualLeaveQuota: annualLeaveQuota.trim() ? Number(annualLeaveQuota.trim()) : null,
       schedule,
     });
   };
@@ -936,15 +945,29 @@ export default function EmployeesPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Email Address (Optional)</label>
-                <input
-                  type="email"
-                  className="input text-sm"
-                  placeholder="name@company.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Email Address (Optional)</label>
+                  <input
+                    type="email"
+                    className="input text-sm"
+                    placeholder="name@company.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Annual Leave Quota (Optional)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    className="input text-sm"
+                    placeholder="Unlimited if blank (e.g. 12)"
+                    value={annualLeaveQuota}
+                    onChange={(e) => setAnnualLeaveQuota(e.target.value)}
+                  />
+                </div>
               </div>
 
               {/* Optional Telegram link for Group Check-ins */}
@@ -1326,6 +1349,9 @@ export default function EmployeesPage() {
                     email: editEmail.trim(),
                     telegramId: editTelegramId.trim(),
                     telegramUsername: editTelegramUsername.trim(),
+                    annualLeaveQuota: editAnnualLeaveQuota.trim()
+                      ? Number(editAnnualLeaveQuota.trim())
+                      : null,
                   },
                 });
               }}
@@ -1381,14 +1407,28 @@ export default function EmployeesPage() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Email (Optional)</label>
-                <input
-                  type="email"
-                  className="input text-sm"
-                  value={editEmail}
-                  onChange={(e) => setEditEmail(e.target.value)}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Email (Optional)</label>
+                  <input
+                    type="email"
+                    className="input text-sm"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Annual Leave Quota (Days)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    placeholder="Unlimited if blank"
+                    className="input text-sm"
+                    value={editAnnualLeaveQuota}
+                    onChange={(e) => setEditAnnualLeaveQuota(e.target.value)}
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

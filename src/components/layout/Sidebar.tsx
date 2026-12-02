@@ -5,6 +5,8 @@ import {
   Clock,
   FileText,
   AlertTriangle,
+  CalendarCheck,
+  CalendarDays,
   LogOut,
   Menu,
   X,
@@ -16,6 +18,8 @@ import { useAuthStore } from '../../store/auth.store';
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
   { to: '/attendance', label: 'Attendance', shortLabel: 'Attendance', icon: Clock },
+  { to: '/planned-leaves', label: 'Planned Leaves', shortLabel: 'Leaves', icon: CalendarCheck },
+  { to: '/strength-calendar', label: 'Strength Calendar', shortLabel: 'Calendar', icon: CalendarDays },
   { to: '/employees', label: 'Employees', shortLabel: 'Staff', icon: Users },
   { to: '/reports', label: 'Reports', shortLabel: 'Reports', icon: FileText },
   { to: '/admin-review', label: 'AI Review', shortLabel: 'Review', icon: AlertTriangle },
@@ -30,7 +34,7 @@ export function Sidebar() {
   const isManagerOrAdmin = user?.role === 'ADMIN' || user?.role === 'MANAGER';
 
   const visibleNavItems = NAV_ITEMS.filter(({ to }) => {
-    if (to === '/admin-review' || to === '/employees') {
+    if (to === '/admin-review' || to === '/employees' || to === '/strength-calendar') {
       return isManagerOrAdmin;
     }
     return true;

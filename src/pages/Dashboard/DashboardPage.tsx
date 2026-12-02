@@ -12,6 +12,8 @@ import {
   AlertCircle,
   Eye,
   Calendar,
+  CalendarCheck,
+  CalendarDays,
   Flame,
   Target,
   ChevronRight,
@@ -167,6 +169,39 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* Preallocated Leaves Preview Strip */}
+        <div className="card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-purple-50/70 to-brand-50/50 border-purple-200/70">
+          <div className="space-y-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <CalendarCheck size={16} className="text-purple-600 shrink-0" />
+              <h2 className="text-sm font-bold text-gray-900">Preallocated Planned Leaves</h2>
+            </div>
+            {mobileHome?.upcomingPreallocatedLeaves?.length ? (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {mobileHome.upcomingPreallocatedLeaves.slice(0, 4).map((lv) => (
+                  <span
+                    key={lv.id}
+                    className="inline-flex items-center px-2 py-0.5 rounded-full bg-white border border-purple-200 text-[11px] font-semibold text-purple-800"
+                  >
+                    {format(new Date(`${lv.date.slice(0, 10)}T00:00:00`), 'MMM d')} • {lv.type.replace(/_LEAVE$/, '')}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500">
+                Schedule upcoming leave days in advance to receive automatic leave-day Telegram DMs.
+              </p>
+            )}
+          </div>
+          <Link
+            to="/planned-leaves"
+            className="btn-secondary text-xs py-2 px-3 bg-white border border-purple-200 text-purple-800 hover:bg-purple-50 font-semibold shrink-0 inline-flex items-center justify-center gap-1.5"
+          >
+            <span>Manage Planned Leaves</span>
+            <ChevronRight size={14} />
+          </Link>
+        </div>
+
         {/* Recent 7-Day Activity */}
         <div className="card p-0 overflow-hidden">
           <div className="p-4 border-b border-gray-100 flex items-center justify-between">
@@ -302,6 +337,14 @@ export default function DashboardPage() {
               <span>{summary.reviewQueuePending} pending AI reviews</span>
             </Link>
           ) : null}
+          <Link
+            to="/strength-calendar"
+            className="flex items-center gap-2 px-3.5 py-2 bg-brand-50 border border-brand-200
+                       rounded-xl text-brand-700 text-xs sm:text-sm font-semibold hover:bg-brand-100 transition-colors"
+          >
+            <CalendarDays size={15} />
+            <span>Strength Calendar</span>
+          </Link>
         </div>
       </div>
 

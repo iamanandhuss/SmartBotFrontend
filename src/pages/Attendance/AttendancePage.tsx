@@ -1495,9 +1495,16 @@ export default function AttendancePage() {
                         {item.date ? item.date.slice(0, 10) : '—'}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
-                          {item.type.replace('_', ' ')}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
+                            {item.type.replace(/_/g, ' ')}
+                          </span>
+                          {item.isPreallocated && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800">
+                              Preallocated
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4 text-xs text-gray-600">
                         {item.isFullDay
