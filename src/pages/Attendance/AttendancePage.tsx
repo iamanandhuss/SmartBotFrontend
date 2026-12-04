@@ -24,12 +24,14 @@ import {
   X,
   FileText,
   CalendarPlus,
+  Pencil,
 } from 'lucide-react';
 import {
   Employee,
   LeavePermissionRecord,
   TelegramMessageItem,
   AttendanceRecord,
+  AttendanceEvent,
   LivePresenceItem,
   RegularizationRequest,
   PunctualityStats,
@@ -38,6 +40,8 @@ import {
 import { SetUserHoursModal } from '../../components/SetUserHoursModal';
 import { RequestRegularizationModal } from '../../components/RequestRegularizationModal';
 import { RequestLeaveModal } from '../../components/RequestLeaveModal';
+import { EditAttendanceModal } from '../../components/EditAttendanceModal';
+import { EditEventModal } from '../../components/EditEventModal';
 import { MobilePunchCard } from '../../components/MobilePunchCard';
 
 type TabType = 'daily' | 'user-wise' | 'presence' | 'regularizations' | 'leaves' | 'events' | 'messages';
@@ -53,6 +57,8 @@ export default function AttendancePage() {
   const [showHoursModal, setShowHoursModal] = useState(false);
   const [showRegularizeModal, setShowRegularizeModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
+  const [editingEvent, setEditingEvent] = useState<(AttendanceEvent & { employee?: { name: string; employeeCode: string } }) | null>(null);
   const [downloadingPayroll, setDownloadingPayroll] = useState(false);
 
   // User-wise filter states
@@ -119,6 +125,7 @@ export default function AttendancePage() {
   const {
     data: userEvents,
     isLoading: userEventsLoading,
+    refetch: refetchUserEvents,
   } = useQuery({
     queryKey: ['attendance-employee-events', currentEmployeeId],
     queryFn: () => attendanceService.getEmployeeEvents(currentEmployeeId),
@@ -749,7 +756,19 @@ export default function AttendancePage() {
                             </span>
                             <span className="text-xs text-gray-500 ml-2">{format(recordDate, 'EEEE')}</span>
                           </div>
-                          <StatusBadge status={r.status} />
+                          <div className="flex items-center gap-2">
+                            <StatusBadge status={r.status} />
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingRecord(r)}
+                                className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 transition"
+                                aria-label={`Edit attendance on ${format(recordDate, 'yyyy-MM-dd')}`}
+                              >
+                                <Pencil size={13} />
+                              </button>
+                            )}
+                          </div>
                         </div>
                         <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
                           <div>
@@ -787,7 +806,7 @@ export default function AttendancePage() {
                 <table className="min-w-full text-sm">
                   <thead className="bg-gray-50 border-b border-gray-100">
                     <tr>
-                      {['Date', 'Day', 'Status', 'First IN', 'Last OUT', 'Working Hours', 'Late (+m)', 'Early Out (-m)', 'Overtime', 'Notes / Issues'].map(
+                      {['Date', 'Day', 'Status', 'First IN', 'Last OUT', 'Working Hours', 'Late (+m)', 'Early Out (-m)', 'Overtime', 'Notes / Issues', ...(isAdmin ? ['Edit'] : [])].map(
                         (h) => (
                           <th
                             key={h}
@@ -866,6 +885,18 @@ export default function AttendancePage() {
                               <span className="text-gray-400">—</span>
                             )}
                           </td>
+                          {isAdmin && (
+                            <td className="py-3 px-4">
+                              <button
+                                type="button"
+                                onClick={() => setEditingRecord(r)}
+                                className="px-2.5 py-1 rounded-lg border border-gray-200 hover:border-brand-300 hover:bg-brand-50 text-xs font-semibold text-gray-700 hover:text-brand-700 inline-flex items-center gap-1 transition"
+                              >
+                                <Pencil size={12} />
+                                <span>Edit</span>
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -910,9 +941,21 @@ export default function AttendancePage() {
                         >
                           {evt.eventType}
                         </span>
-                        <span className="font-mono text-xs font-semibold text-gray-800">
-                          {evt.eventDate ? evt.eventDate.slice(0, 10) : ''} • {formatTime(evt.eventTime)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold text-gray-800">
+                            {evt.eventDate ? evt.eventDate.slice(0, 10) : ''} • {formatTime(evt.eventTime)}
+                          </span>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingEvent({ ...evt, employee: activeEmployee })}
+                              className="p-1 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700"
+                              aria-label="Edit event"
+                            >
+                              <Pencil size={12} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <p className="text-xs text-gray-600 truncate">
                         {evt.telegramMessage?.text || evt.note || evt.rawTimeText || 'Direct punch'}
@@ -926,7 +969,7 @@ export default function AttendancePage() {
                 <table className="min-w-full text-sm">
                   <thead className="bg-gray-50 border-b border-gray-100">
                     <tr>
-                      {['Date & Time', 'Event Type', 'Raw Text', 'Offset', 'Confidence', 'Original Telegram Message'].map(
+                      {['Date & Time', 'Event Type', 'Raw Text', 'Offset', 'Confidence', 'Original Telegram Message', ...(isAdmin ? ['Edit'] : [])].map(
                         (h) => (
                           <th
                             key={h}
@@ -977,6 +1020,18 @@ export default function AttendancePage() {
                         <td className="py-2.5 px-4 text-xs text-gray-600 max-w-sm truncate" title={evt.telegramMessage?.text}>
                           "{evt.telegramMessage?.text || evt.note || '—'}"
                         </td>
+                        {isAdmin && (
+                          <td className="py-2.5 px-4">
+                            <button
+                              type="button"
+                              onClick={() => setEditingEvent({ ...evt, employee: activeEmployee })}
+                              className="px-2 py-1 rounded-lg border border-gray-200 hover:border-brand-300 hover:bg-brand-50 text-xs font-semibold text-gray-700 hover:text-brand-700 inline-flex items-center gap-1"
+                            >
+                              <Pencil size={11} />
+                              <span>Edit</span>
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -1279,7 +1334,19 @@ export default function AttendancePage() {
                         <p className="font-semibold text-gray-900 text-sm">{r.employee?.name}</p>
                         <p className="text-xs text-gray-500">{r.employee?.employeeCode}</p>
                       </div>
-                      <StatusBadge status={r.status} />
+                      <div className="flex items-center gap-2">
+                        <StatusBadge status={r.status} />
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingRecord(r)}
+                            className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 transition"
+                            aria-label={`Edit attendance for ${r.employee?.name}`}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
                       <div>
@@ -1313,7 +1380,7 @@ export default function AttendancePage() {
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    {['Employee', 'Status', 'First In', 'Last Out', 'Working Hours', 'Late', 'Early Out', 'Overtime', 'Issues'].map(
+                    {['Employee', 'Status', 'First In', 'Last Out', 'Working Hours', 'Late', 'Early Out', 'Overtime', 'Issues', ...(isAdmin ? ['Edit'] : [])].map(
                       (h) => (
                         <th
                           key={h}
@@ -1378,6 +1445,18 @@ export default function AttendancePage() {
                         )}
                         {!r.hasMissingIn && !r.hasMissingOut && <span className="text-gray-400">—</span>}
                       </td>
+                      {isAdmin && (
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => setEditingRecord(r)}
+                            className="px-2.5 py-1 rounded-lg border border-gray-200 hover:border-brand-300 hover:bg-brand-50 text-xs font-semibold text-gray-700 hover:text-brand-700 inline-flex items-center gap-1 transition"
+                          >
+                            <Pencil size={12} />
+                            <span>Edit</span>
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -1595,19 +1674,31 @@ export default function AttendancePage() {
                   <div key={e.id} className="p-4 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-sm text-gray-900">{e.employee?.name}</span>
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${
-                          e.eventType === 'CHECK_IN'
-                            ? 'bg-green-100 text-green-800'
-                            : e.eventType === 'CHECK_OUT'
-                            ? 'bg-blue-100 text-blue-800'
-                            : e.eventType === 'LEAVE'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-gray-100 text-gray-800'
-                        }`}
-                      >
-                        {e.eventType}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${
+                            e.eventType === 'CHECK_IN'
+                              ? 'bg-green-100 text-green-800'
+                              : e.eventType === 'CHECK_OUT'
+                              ? 'bg-blue-100 text-blue-800'
+                              : e.eventType === 'LEAVE'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-gray-100 text-gray-800'
+                          }`}
+                        >
+                          {e.eventType}
+                        </span>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingEvent(e)}
+                            className="p-1 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700"
+                            aria-label="Edit event"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center justify-between text-xs text-gray-500">
                       <span className="font-mono font-semibold text-gray-800">{formatTime(e.eventTime)}</span>
@@ -1625,7 +1716,7 @@ export default function AttendancePage() {
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    {['Employee', 'Event Type', 'Parsed Time', 'Raw Text', 'Offset', 'Confidence', 'Telegram Msg'].map(
+                    {['Employee', 'Event Type', 'Parsed Time', 'Raw Text', 'Offset', 'Confidence', 'Telegram Msg', ...(isAdmin ? ['Edit'] : [])].map(
                       (h) => (
                         <th
                           key={h}
@@ -1686,6 +1777,18 @@ export default function AttendancePage() {
                       <td className="py-3 px-4 text-xs text-gray-600 max-w-xs truncate" title={e.telegramMessage?.text}>
                         "{e.telegramMessage?.text || e.note || '—'}"
                       </td>
+                      {isAdmin && (
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => setEditingEvent(e)}
+                            className="px-2 py-1 rounded-lg border border-gray-200 hover:border-brand-300 hover:bg-brand-50 text-xs font-semibold text-gray-700 hover:text-brand-700 inline-flex items-center gap-1"
+                          >
+                            <Pencil size={11} />
+                            <span>Edit</span>
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -1864,6 +1967,31 @@ export default function AttendancePage() {
           refetchMobileHome();
         }}
         employeeId={currentEmployeeId}
+      />
+
+      <EditAttendanceModal
+        record={editingRecord}
+        employeeFallback={activeEmployee}
+        onClose={() => setEditingRecord(null)}
+        onSuccess={() => {
+          void refetchDaily();
+          void refetchUserRecords();
+          void refetchUserEvents();
+          void refetchEvents();
+          void refetchMobileHome();
+        }}
+      />
+
+      <EditEventModal
+        event={editingEvent}
+        onClose={() => setEditingEvent(null)}
+        onSuccess={() => {
+          void refetchDaily();
+          void refetchUserRecords();
+          void refetchUserEvents();
+          void refetchEvents();
+          void refetchMobileHome();
+        }}
       />
     </div>
   );

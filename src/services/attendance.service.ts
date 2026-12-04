@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiDelete } from './api.client';
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from './api.client';
 import { DashboardSummary, AttendanceRecord, AttendanceEvent } from '../types';
 
 export const attendanceService = {
@@ -89,6 +89,45 @@ export const attendanceService = {
 
   getStrengthCalendar: (params: { year: number; month: number; department?: string }) =>
     apiGet<import('../types').StrengthCalendarResponse>('/attendance/strength-calendar', params),
+
+  updateAttendanceRecord: (
+    id: string,
+    data: {
+      checkInTime?: string | null;
+      checkOutTime?: string | null;
+      status?: import('../types').AttendanceStatus | 'AUTO' | null;
+      note?: string | null;
+    }
+  ) => apiPatch<AttendanceRecord>(`/attendance/records/${id}`, data),
+
+  upsertAttendanceRecord: (data: {
+    employeeId: string;
+    date: string;
+    checkInTime?: string | null;
+    checkOutTime?: string | null;
+    status?: import('../types').AttendanceStatus | 'AUTO' | null;
+    note?: string | null;
+  }) => apiPut<AttendanceRecord>('/attendance/records', data),
+
+  createManualEvent: (data: {
+    employeeId: string;
+    date: string;
+    eventType: import('../types').AttendanceEventType;
+    time: string;
+    note?: string | null;
+  }) => apiPost<AttendanceEvent>('/attendance/events', data),
+
+  updateAttendanceEvent: (
+    id: string,
+    data: {
+      eventType?: import('../types').AttendanceEventType;
+      time?: string;
+      note?: string | null;
+    }
+  ) => apiPatch<AttendanceEvent>(`/attendance/events/${id}`, data),
+
+  deleteAttendanceEvent: (id: string, reason?: string) =>
+    apiDelete<{ deletedId: string }>(`/attendance/events/${id}${reason ? `?reason=${encodeURIComponent(reason)}` : ''}`),
 };
 
 export const reportsService = {

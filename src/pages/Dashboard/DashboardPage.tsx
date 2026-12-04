@@ -17,6 +17,7 @@ import {
   Flame,
   Target,
   ChevronRight,
+  Pencil,
 } from 'lucide-react';
 import { StatCard } from '../../components/ui/StatCard';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -24,7 +25,9 @@ import { MobilePunchCard } from '../../components/MobilePunchCard';
 import { SetUserHoursModal } from '../../components/SetUserHoursModal';
 import { RequestRegularizationModal } from '../../components/RequestRegularizationModal';
 import { RequestLeaveModal } from '../../components/RequestLeaveModal';
+import { EditAttendanceModal } from '../../components/EditAttendanceModal';
 import { attendanceService } from '../../services/attendance.service';
+import { AttendanceRecord } from '../../types';
 import { formatMinutes, formatTime } from '../../utils/format';
 import { useAuthStore } from '../../store/auth.store';
 import { Link } from 'react-router-dom';
@@ -38,6 +41,7 @@ export default function DashboardPage() {
   const [showHoursModal, setShowHoursModal] = useState(false);
   const [showRegModal, setShowRegModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
 
   // Employee Mobile Home aggregated endpoint
   const {
@@ -429,8 +433,18 @@ export default function DashboardPage() {
                         {r.employee?.employeeCode} {r.employee?.department ? `• ${r.employee.department}` : ''}
                       </p>
                     </div>
-                    <StatusBadge status={r.status} />
-                  </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <StatusBadge status={r.status} />
+                        <button
+                          type="button"
+                          onClick={() => setEditingRecord(r)}
+                          className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 transition"
+                          aria-label={`Edit attendance for ${r.employee?.name}`}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                      </div>
+                    </div>
                   <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 rounded-lg p-2.5">
                     <div>
                       <span className="text-gray-400 block">In</span>
@@ -467,7 +481,7 @@ export default function DashboardPage() {
               <table className="min-w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50">
-                    {['Employee', 'Dept', 'Status', 'Check In', 'Check Out', 'Working Hours', 'Late', 'Early Out', 'OT'].map((h) => (
+                    {['Employee', 'Dept', 'Status', 'Check In', 'Check Out', 'Working Hours', 'Late', 'Early Out', 'OT', 'Edit'].map((h) => (
                       <th key={h} className="text-left py-3 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                         {h}
                       </th>
@@ -507,6 +521,16 @@ export default function DashboardPage() {
                           <span className="text-purple-600 font-medium">{r.overtimeMinutes}m</span>
                         ) : <span className="text-gray-300">—</span>}
                       </td>
+                      <td className="py-3 px-3">
+                        <button
+                          type="button"
+                          onClick={() => setEditingRecord(r)}
+                          className="px-2.5 py-1 rounded-lg border border-gray-200 hover:border-brand-300 hover:bg-brand-50 text-xs font-semibold text-gray-700 hover:text-brand-700 inline-flex items-center gap-1 transition"
+                        >
+                          <Pencil size={12} />
+                          <span>Edit</span>
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -515,6 +539,15 @@ export default function DashboardPage() {
           </>
         )}
       </div>
+
+      <EditAttendanceModal
+        record={editingRecord}
+        onClose={() => setEditingRecord(null)}
+        onSuccess={() => {
+          void refetchSummary();
+          void refetchRecords();
+        }}
+      />
     </div>
   );
 }
