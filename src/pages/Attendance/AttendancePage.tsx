@@ -702,7 +702,7 @@ export default function AttendancePage() {
             <div className="card p-4">
               <span className="text-xs text-gray-500 font-medium block">Overtime</span>
               <span className="text-xl font-bold text-purple-600 mt-1 block flex items-center gap-1">
-                <Zap size={18} /> {userStats.totalOvertimeMinutes}m
+                <Zap size={18} /> {formatMinutes(userStats.totalOvertimeMinutes)}
               </span>
             </div>
           </div>
@@ -985,7 +985,7 @@ export default function AttendancePage() {
                     {userEventList.map((evt: any) => (
                       <tr key={evt.id} className="hover:bg-gray-50">
                         <td className="py-2.5 px-4 font-mono text-xs font-medium text-gray-800">
-                          {format(new Date(evt.eventTime), 'yyyy-MM-dd HH:mm:ss')}
+                          {evt.eventDate ? evt.eventDate.slice(0, 10) : evt.eventTime.slice(0, 10)} {formatTime(evt.eventTime)}
                         </td>
                         <td className="py-2.5 px-4">
                           <span
