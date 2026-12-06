@@ -26,6 +26,13 @@ import { SetUserHoursModal } from '../../components/SetUserHoursModal';
 import { RequestRegularizationModal } from '../../components/RequestRegularizationModal';
 import { RequestLeaveModal } from '../../components/RequestLeaveModal';
 import { EditAttendanceModal } from '../../components/EditAttendanceModal';
+import { AttendanceRemarkModal } from '../../components/AttendanceRemarkModal';
+import {
+  CheckInPointCell,
+  CheckOutPointCell,
+  OverallSummaryCell,
+  RemarkButton,
+} from '../../components/AttendanceMetricCells';
 import { attendanceService } from '../../services/attendance.service';
 import { AttendanceRecord } from '../../types';
 import { formatMinutes, formatTime } from '../../utils/format';
@@ -42,6 +49,7 @@ export default function DashboardPage() {
   const [showRegModal, setShowRegModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
+  const [remarkRecord, setRemarkRecord] = useState<AttendanceRecord | null>(null);
 
   // Employee Mobile Home aggregated endpoint
   const {
@@ -433,8 +441,9 @@ export default function DashboardPage() {
                         {r.employee?.employeeCode} {r.employee?.department ? `• ${r.employee.department}` : ''}
                       </p>
                     </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <StatusBadge status={r.status} />
+                        <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
                         <button
                           type="button"
                           onClick={() => setEditingRecord(r)}
@@ -447,31 +456,18 @@ export default function DashboardPage() {
                     </div>
                   <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 rounded-lg p-2.5">
                     <div>
-                      <span className="text-gray-400 block">In</span>
-                      <span className="font-mono font-semibold text-gray-800">
-                        {r.firstCheckIn ? formatTime(r.firstCheckIn) : (r.hasMissingIn ? <span className="text-red-500">Missing</span> : '—')}
-                      </span>
+                      <span className="text-gray-400 block mb-1">First IN</span>
+                      <CheckInPointCell record={r} />
                     </div>
                     <div>
-                      <span className="text-gray-400 block">Out</span>
-                      <span className="font-mono font-semibold text-gray-800">
-                        {r.lastCheckOut ? formatTime(r.lastCheckOut) : (r.hasMissingOut ? <span className="text-orange-500">Missing</span> : '—')}
-                      </span>
+                      <span className="text-gray-400 block mb-1">Last OUT</span>
+                      <CheckOutPointCell record={r} />
                     </div>
                     <div>
-                      <span className="text-gray-400 block">Worked</span>
-                      <span className="font-semibold text-gray-800">
-                        {r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}
-                      </span>
+                      <span className="text-gray-400 block mb-1">Overall</span>
+                      <OverallSummaryCell record={r} />
                     </div>
                   </div>
-                  {(r.lateMinutes > 0 || r.earlyDepartureMinutes > 0 || r.overtimeMinutes > 0) && (
-                    <div className="flex flex-wrap gap-1.5 text-[11px]">
-                      {r.lateMinutes > 0 && <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 font-medium">Late {r.lateMinutes}m</span>}
-                      {r.earlyDepartureMinutes > 0 && <span className="px-2 py-0.5 rounded bg-orange-50 text-orange-700 font-medium">Early {r.earlyDepartureMinutes}m</span>}
-                      {r.overtimeMinutes > 0 && <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-medium">OT {r.overtimeMinutes}m</span>}
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -481,7 +477,7 @@ export default function DashboardPage() {
               <table className="min-w-full text-sm">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50">
-                    {['Employee', 'Dept', 'Status', 'Check In', 'Check Out', 'Working Hours', 'Late', 'Early Out', 'OT', 'Edit'].map((h) => (
+                    {['Employee', 'Dept', 'Status', 'First IN', 'Last OUT', 'Overall', 'Remark', 'Edit'].map((h) => (
                       <th key={h} className="text-left py-3 px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                         {h}
                       </th>
@@ -497,29 +493,17 @@ export default function DashboardPage() {
                       </td>
                       <td className="py-3 px-3 text-gray-500">{r.employee?.department ?? '—'}</td>
                       <td className="py-3 px-3"><StatusBadge status={r.status} /></td>
-                      <td className="py-3 px-3 text-gray-700">
-                        {r.firstCheckIn ? formatTime(r.firstCheckIn) : (r.hasMissingIn ? <span className="text-red-500">Missing</span> : '—')}
-                      </td>
-                      <td className="py-3 px-3 text-gray-700">
-                        {r.lastCheckOut ? formatTime(r.lastCheckOut) : (r.hasMissingOut ? <span className="text-orange-500">Missing</span> : '—')}
-                      </td>
-                      <td className="py-3 px-3 text-gray-700">
-                        {r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}
+                      <td className="py-3 px-3">
+                        <CheckInPointCell record={r} />
                       </td>
                       <td className="py-3 px-3">
-                        {r.lateMinutes > 0 ? (
-                          <span className="text-red-600 font-medium">{r.lateMinutes}m</span>
-                        ) : <span className="text-gray-300">—</span>}
+                        <CheckOutPointCell record={r} />
                       </td>
                       <td className="py-3 px-3">
-                        {r.earlyDepartureMinutes > 0 ? (
-                          <span className="text-orange-600 font-medium">{r.earlyDepartureMinutes}m</span>
-                        ) : <span className="text-gray-300">—</span>}
+                        <OverallSummaryCell record={r} />
                       </td>
                       <td className="py-3 px-3">
-                        {r.overtimeMinutes > 0 ? (
-                          <span className="text-purple-600 font-medium">{r.overtimeMinutes}m</span>
-                        ) : <span className="text-gray-300">—</span>}
+                        <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
                       </td>
                       <td className="py-3 px-3">
                         <button
@@ -543,6 +527,16 @@ export default function DashboardPage() {
       <EditAttendanceModal
         record={editingRecord}
         onClose={() => setEditingRecord(null)}
+        onSuccess={() => {
+          void refetchSummary();
+          void refetchRecords();
+        }}
+      />
+
+      <AttendanceRemarkModal
+        record={remarkRecord}
+        canEdit={isAdmin}
+        onClose={() => setRemarkRecord(null)}
         onSuccess={() => {
           void refetchSummary();
           void refetchRecords();

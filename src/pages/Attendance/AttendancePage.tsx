@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, useMemo } from 'react';
-import { format } from 'date-fns';
+import { format, startOfMonth, subDays } from 'date-fns';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { attendanceService, reportsService } from '../../services/attendance.service';
-import { apiGet } from '../../services/api.client';
+import { apiGet, PaginationMeta } from '../../services/api.client';
 import { formatMinutes, formatTime } from '../../utils/format';
 import { useAuthStore } from '../../store/auth.store';
 import {
@@ -25,6 +25,8 @@ import {
   FileText,
   CalendarPlus,
   Pencil,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   Employee,
@@ -42,6 +44,13 @@ import { RequestRegularizationModal } from '../../components/RequestRegularizati
 import { RequestLeaveModal } from '../../components/RequestLeaveModal';
 import { EditAttendanceModal } from '../../components/EditAttendanceModal';
 import { EditEventModal } from '../../components/EditEventModal';
+import { AttendanceRemarkModal } from '../../components/AttendanceRemarkModal';
+import {
+  CheckInPointCell,
+  CheckOutPointCell,
+  OverallSummaryCell,
+  RemarkButton,
+} from '../../components/AttendanceMetricCells';
 import { MobilePunchCard } from '../../components/MobilePunchCard';
 
 type TabType = 'daily' | 'user-wise' | 'presence' | 'regularizations' | 'leaves' | 'events' | 'messages';
@@ -52,19 +61,25 @@ export default function AttendancePage() {
   const isEmployee = !isAdmin;
   const loggedInEmployeeId = user?.employeeId;
 
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
+  const monthStartStr = format(startOfMonth(new Date()), 'yyyy-MM-dd');
+
   const [activeTab, setActiveTab] = useState<TabType>('user-wise');
-  const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [date, setDate] = useState(todayStr);
   const [showHoursModal, setShowHoursModal] = useState(false);
   const [showRegularizeModal, setShowRegularizeModal] = useState(false);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<AttendanceRecord | null>(null);
+  const [remarkRecord, setRemarkRecord] = useState<AttendanceRecord | null>(null);
   const [editingEvent, setEditingEvent] = useState<(AttendanceEvent & { employee?: { name: string; employeeCode: string } }) | null>(null);
   const [downloadingPayroll, setDownloadingPayroll] = useState(false);
 
-  // User-wise filter states
+  // User-wise filter & pagination states (default: Month start to Today, newest/today on top)
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
-  const [userStartDate, setUserStartDate] = useState<string>('');
-  const [userEndDate, setUserEndDate] = useState<string>('');
+  const [userStartDate, setUserStartDate] = useState<string>(monthStartStr);
+  const [userEndDate, setUserEndDate] = useState<string>(todayStr);
+  const [userPage, setUserPage] = useState<number>(1);
+  const [userPageSize, setUserPageSize] = useState<number>(10);
 
   // 0. Fetch all employees for admin selector
   const { data: employeesData } = useQuery({
@@ -104,19 +119,21 @@ export default function AttendancePage() {
     enabled: activeTab === 'daily',
   });
 
-  // 2. User-wise attendance history
+  // 2. User-wise attendance history (paginated, future dates hidden, current day first)
   const {
-    data: userRecords,
+    data: userRecordsPage,
     isLoading: userRecordsLoading,
     isError: userRecordsError,
     refetch: refetchUserRecords,
-  } = useQuery<AttendanceRecord[]>({
-    queryKey: ['attendance-employee', currentEmployeeId, userStartDate, userEndDate],
+  } = useQuery<{ data: AttendanceRecord[]; pagination: PaginationMeta }>({
+    queryKey: ['attendance-employee', currentEmployeeId, userStartDate, userEndDate, userPage, userPageSize],
     queryFn: () =>
-      attendanceService.getEmployeeHistory(currentEmployeeId, {
+      attendanceService.getEmployeeHistoryPaginated(currentEmployeeId, {
         startDate: userStartDate || undefined,
-        endDate: userEndDate || undefined,
-        limit: 100,
+        endDate: userEndDate || todayStr,
+        page: userPage,
+        limit: userPageSize,
+        includeFuture: false,
       }),
     enabled: activeTab === 'user-wise' && !!currentEmployeeId,
   });
@@ -239,7 +256,13 @@ export default function AttendancePage() {
   };
 
   const recordList = (records as any) ?? [];
-  const userRecordList: AttendanceRecord[] = (userRecords as any) ?? [];
+  const userPagination: PaginationMeta | undefined = userRecordsPage?.pagination;
+  const userRecordList: AttendanceRecord[] = useMemo(() => {
+    const raw = userRecordsPage?.data ?? [];
+    return raw
+      .filter((r) => (r.date ? r.date.slice(0, 10) <= todayStr : true))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [userRecordsPage, todayStr]);
   const userEventList = (userEvents as any) ?? [];
   const rawLeaveList = (leaves as any) ?? [];
   const leaveList = isEmployee
@@ -267,8 +290,9 @@ export default function AttendancePage() {
         totalLateMinutes += r.lateMinutes;
         lateOccurrences++;
       }
-      if (r.overtimeMinutes > 0) {
-        totalOvertimeMinutes += r.overtimeMinutes;
+      const ot = r.lateOutMinutes ?? r.overtimeMinutes ?? 0;
+      if (ot > 0) {
+        totalOvertimeMinutes += ot;
       }
     });
 
@@ -574,7 +598,10 @@ export default function AttendancePage() {
                     <select
                       className="input text-sm font-medium py-2"
                       value={currentEmployeeId}
-                      onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                      onChange={(e) => {
+                        setSelectedEmployeeId(e.target.value);
+                        setUserPage(1);
+                      }}
                     >
                       {employees.map((emp) => (
                         <option key={emp.id} value={emp.id}>
@@ -586,37 +613,85 @@ export default function AttendancePage() {
                 </div>
               </div>
 
-              {/* Date range filters */}
-              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full md:w-auto">
-                <div>
-                  <label className="block text-[11px] text-gray-500 mb-1">From Date</label>
-                  <input
-                    type="date"
-                    className="input text-xs py-1.5"
-                    value={userStartDate}
-                    onChange={(e) => setUserStartDate(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] text-gray-500 mb-1">To Date</label>
-                  <input
-                    type="date"
-                    className="input text-xs py-1.5"
-                    value={userEndDate}
-                    onChange={(e) => setUserEndDate(e.target.value)}
-                  />
-                </div>
-                {(userStartDate || userEndDate) && (
+              {/* Date range filters + Quick Presets */}
+              <div className="flex flex-col gap-2 w-full md:w-auto">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
+                    type="button"
+                    onClick={() => {
+                      setUserStartDate(format(subDays(new Date(), 6), 'yyyy-MM-dd'));
+                      setUserEndDate(todayStr);
+                      setUserPage(1);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-brand-50 text-[11px] font-semibold text-gray-700 hover:text-brand-700 transition"
+                  >
+                    Last 7 Days
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserStartDate(monthStartStr);
+                      setUserEndDate(todayStr);
+                      setUserPage(1);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-brand-50 text-[11px] font-semibold text-gray-700 hover:text-brand-700 transition"
+                  >
+                    This Month
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserStartDate(format(subDays(new Date(), 29), 'yyyy-MM-dd'));
+                      setUserEndDate(todayStr);
+                      setUserPage(1);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-brand-50 text-[11px] font-semibold text-gray-700 hover:text-brand-700 transition"
+                  >
+                    Last 30 Days
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setUserStartDate('');
-                      setUserEndDate('');
+                      setUserEndDate(todayStr);
+                      setUserPage(1);
                     }}
-                    className="col-span-2 sm:col-span-1 sm:mt-4 text-xs text-brand-600 hover:underline text-left"
+                    className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-brand-50 text-[11px] font-semibold text-gray-700 hover:text-brand-700 transition"
                   >
-                    Clear Filter
+                    All Past
                   </button>
-                )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                  <div>
+                    <label className="block text-[11px] text-gray-500 mb-1">From Date</label>
+                    <input
+                      type="date"
+                      max={userEndDate || todayStr}
+                      className="input text-xs py-1.5"
+                      value={userStartDate}
+                      onChange={(e) => {
+                        setUserStartDate(e.target.value);
+                        setUserPage(1);
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-gray-500 mb-1">To Date</label>
+                    <input
+                      type="date"
+                      min={userStartDate || undefined}
+                      max={todayStr}
+                      className="input text-xs py-1.5"
+                      value={userEndDate}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setUserEndDate(nextVal && nextVal > todayStr ? todayStr : nextVal);
+                        setUserPage(1);
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -715,15 +790,22 @@ export default function AttendancePage() {
                   Attendance Records History for {activeEmployee?.name || 'Selected User'}
                 </h3>
                 <p className="text-xs text-gray-500">
-                  Calculated daily IN / OUT, working hours, late minutes, and leave records
+                  Separate IN / OUT timing analysis, overall shift summary, and remarks (today on top, future dates hidden)
                 </p>
               </div>
-              <button
-                onClick={() => void refetchUserRecords()}
-                className="text-xs text-brand-600 hover:underline font-medium"
-              >
-                Refresh Data
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                {userPagination && (
+                  <span className="text-xs text-gray-600 bg-gray-100 px-2.5 py-1 rounded-full font-medium">
+                    {userPagination.total} {userPagination.total === 1 ? 'record' : 'records'}
+                  </span>
+                )}
+                <button
+                  onClick={() => void refetchUserRecords()}
+                  className="text-xs text-brand-600 hover:underline font-medium"
+                >
+                  Refresh Data
+                </button>
+              </div>
             </div>
 
             {userRecordsError && (
@@ -746,24 +828,30 @@ export default function AttendancePage() {
                 {/* Mobile Record Cards (< md) */}
                 <div className="md:hidden divide-y divide-gray-100">
                   {userRecordList.map((r) => {
-                    const recordDate = new Date(r.date);
+                    const dateStr = r.date ? r.date.slice(0, 10) : format(new Date(r.date), 'yyyy-MM-dd');
+                    const recordDate = new Date(`${dateStr}T00:00:00`);
+                    const isToday = dateStr === todayStr;
                     return (
-                      <div key={r.id} className="p-4 space-y-2.5">
+                      <div key={r.id} className={`p-4 space-y-2.5 ${isToday ? 'bg-brand-50/30' : ''}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <span className="font-mono text-xs font-bold text-gray-900">
-                              {format(recordDate, 'yyyy-MM-dd')}
-                            </span>
-                            <span className="text-xs text-gray-500 ml-2">{format(recordDate, 'EEEE')}</span>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono text-xs font-bold text-gray-900">{dateStr}</span>
+                            {isToday && (
+                              <span className="px-1.5 py-0.5 rounded bg-brand-100 text-brand-700 text-[10px] font-bold uppercase tracking-wide">
+                                Today
+                              </span>
+                            )}
+                            <span className="text-xs text-gray-500 truncate">{format(recordDate, 'EEEE')}</span>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <StatusBadge status={r.status} />
+                            <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
                             {isAdmin && (
                               <button
                                 type="button"
                                 onClick={() => setEditingRecord(r)}
                                 className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 transition"
-                                aria-label={`Edit attendance on ${format(recordDate, 'yyyy-MM-dd')}`}
+                                aria-label={`Edit attendance on ${dateStr}`}
                               >
                                 <Pencil size={13} />
                               </button>
@@ -772,30 +860,18 @@ export default function AttendancePage() {
                         </div>
                         <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
                           <div>
-                            <span className="text-gray-400 block">First IN</span>
-                            <span className="font-mono font-semibold text-gray-800">{formatTime(r.firstCheckIn)}</span>
+                            <span className="text-gray-400 block mb-1">First IN</span>
+                            <CheckInPointCell record={r} />
                           </div>
                           <div>
-                            <span className="text-gray-400 block">Last OUT</span>
-                            <span className="font-mono font-semibold text-gray-800">{formatTime(r.lastCheckOut)}</span>
+                            <span className="text-gray-400 block mb-1">Last OUT</span>
+                            <CheckOutPointCell record={r} />
                           </div>
                           <div>
-                            <span className="text-gray-400 block">Worked</span>
-                            <span className="font-semibold text-gray-800">
-                              {r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}
-                            </span>
+                            <span className="text-gray-400 block mb-1">Overall</span>
+                            <OverallSummaryCell record={r} />
                           </div>
                         </div>
-                        {(r.lateMinutes > 0 || r.earlyDepartureMinutes > 0 || r.overtimeMinutes > 0 || r.hasMissingIn || r.hasMissingOut || r.note) && (
-                          <div className="flex flex-wrap gap-1.5 text-[11px]">
-                            {r.lateMinutes > 0 && <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 font-semibold">+{r.lateMinutes}m late</span>}
-                            {r.earlyDepartureMinutes > 0 && <span className="px-2 py-0.5 rounded bg-orange-50 text-orange-700 font-semibold">-{r.earlyDepartureMinutes}m early</span>}
-                            {r.overtimeMinutes > 0 && <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">+{r.overtimeMinutes}m OT</span>}
-                            {r.hasMissingIn && <span className="px-2 py-0.5 rounded bg-red-100 text-red-700">No IN</span>}
-                            {r.hasMissingOut && <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-700">No OUT</span>}
-                            {r.note && <span className="text-gray-500 italic">{r.note}</span>}
-                          </div>
-                        )}
                       </div>
                     );
                   })}
@@ -806,7 +882,7 @@ export default function AttendancePage() {
                 <table className="min-w-full text-sm">
                   <thead className="bg-gray-50 border-b border-gray-100">
                     <tr>
-                      {['Date', 'Day', 'Status', 'First IN', 'Last OUT', 'Working Hours', 'Late (+m)', 'Early Out (-m)', 'Overtime', 'Notes / Issues', ...(isAdmin ? ['Edit'] : [])].map(
+                      {['Date', 'Day', 'Status', 'First IN', 'Last OUT', 'Overall', 'Remark', ...(isAdmin ? ['Edit'] : [])].map(
                         (h) => (
                           <th
                             key={h}
@@ -820,70 +896,36 @@ export default function AttendancePage() {
                   </thead>
                   <tbody className="divide-y divide-gray-50">
                     {userRecordList.map((r) => {
-                      const recordDate = new Date(r.date);
+                      const dateStr = r.date ? r.date.slice(0, 10) : format(new Date(r.date), 'yyyy-MM-dd');
+                      const recordDate = new Date(`${dateStr}T00:00:00`);
                       const dayName = format(recordDate, 'EEEE');
-                      const dateStr = format(recordDate, 'yyyy-MM-dd');
+                      const isToday = dateStr === todayStr;
 
                       return (
-                        <tr key={r.id} className="hover:bg-gray-50">
-                          <td className="py-3 px-4 font-mono text-xs font-medium text-gray-900">
-                            {dateStr}
+                        <tr key={r.id} className={isToday ? 'bg-brand-50/40 hover:bg-brand-50/70' : 'hover:bg-gray-50'}>
+                          <td className="py-3 px-4 font-mono text-xs font-medium text-gray-900 whitespace-nowrap">
+                            <span>{dateStr}</span>
+                            {isToday && (
+                              <span className="ml-2 px-1.5 py-0.5 rounded bg-brand-100 text-brand-700 text-[10px] font-bold uppercase tracking-wide">
+                                Today
+                              </span>
+                            )}
                           </td>
-                          <td className="py-3 px-4 text-xs text-gray-500">{dayName}</td>
+                          <td className="py-3 px-4 text-xs text-gray-500 whitespace-nowrap">{dayName}</td>
                           <td className="py-3 px-4">
                             <StatusBadge status={r.status} />
                           </td>
-                          <td className="py-3 px-4 font-mono text-xs text-gray-700">
-                            {formatTime(r.firstCheckIn)}
+                          <td className="py-3 px-4">
+                            <CheckInPointCell record={r} />
                           </td>
-                          <td className="py-3 px-4 font-mono text-xs text-gray-700">
-                            {formatTime(r.lastCheckOut)}
+                          <td className="py-3 px-4">
+                            <CheckOutPointCell record={r} />
                           </td>
-                          <td className="py-3 px-4 font-medium text-gray-900">
-                            {r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}
+                          <td className="py-3 px-4">
+                            <OverallSummaryCell record={r} />
                           </td>
-                          <td className="py-3 px-4 text-xs">
-                            {r.lateMinutes > 0 ? (
-                              <span className="font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded">
-                                +{r.lateMinutes}m
-                              </span>
-                            ) : (
-                              <span className="text-gray-300">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs">
-                            {r.earlyDepartureMinutes > 0 ? (
-                              <span className="font-semibold text-orange-600 bg-orange-50 px-2 py-0.5 rounded">
-                                -{r.earlyDepartureMinutes}m
-                              </span>
-                            ) : (
-                              <span className="text-gray-300">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs">
-                            {r.overtimeMinutes > 0 ? (
-                              <span className="font-semibold text-purple-600 bg-purple-50 px-2 py-0.5 rounded">
-                                +{r.overtimeMinutes}m
-                              </span>
-                            ) : (
-                              <span className="text-gray-300">—</span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-xs">
-                            {r.hasMissingIn && (
-                              <span className="inline-block bg-red-100 text-red-700 px-1.5 py-0.5 rounded mr-1">
-                                No IN
-                              </span>
-                            )}
-                            {r.hasMissingOut && (
-                              <span className="inline-block bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded mr-1">
-                                No OUT
-                              </span>
-                            )}
-                            {r.note && <span className="text-gray-500 italic">{r.note}</span>}
-                            {!r.hasMissingIn && !r.hasMissingOut && !r.note && (
-                              <span className="text-gray-400">—</span>
-                            )}
+                          <td className="py-3 px-4">
+                            <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
                           </td>
                           {isAdmin && (
                             <td className="py-3 px-4">
@@ -903,6 +945,66 @@ export default function AttendancePage() {
                   </tbody>
                 </table>
                 </div>
+
+                {/* Pagination Bar */}
+                {userPagination && userPagination.total > 0 && (
+                  <div className="px-4 sm:px-5 py-3 border-t border-gray-100 bg-gray-50/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-gray-600">
+                    <div>
+                      Showing{' '}
+                      <span className="font-semibold text-gray-900">
+                        {(userPagination.page - 1) * userPagination.limit + 1}
+                      </span>
+                      –
+                      <span className="font-semibold text-gray-900">
+                        {Math.min(userPagination.page * userPagination.limit, userPagination.total)}
+                      </span>{' '}
+                      of <span className="font-semibold text-gray-900">{userPagination.total}</span> records
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                      <label className="inline-flex items-center gap-1.5 text-gray-500">
+                        <span>Per page</span>
+                        <select
+                          value={userPageSize}
+                          onChange={(e) => {
+                            setUserPageSize(Number(e.target.value));
+                            setUserPage(1);
+                          }}
+                          className="border border-gray-200 bg-white rounded-lg px-2 py-1 text-xs font-medium text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        >
+                          {[10, 15, 25, 50].map((size) => (
+                            <option key={size} value={size}>
+                              {size}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={!userPagination.hasPrev}
+                          onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition"
+                        >
+                          <ChevronLeft size={14} />
+                          <span>Prev</span>
+                        </button>
+                        <span className="px-2.5 py-1 font-medium text-gray-700">
+                          Page {userPagination.page} of {Math.max(1, userPagination.totalPages)}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!userPagination.hasNext}
+                          onClick={() => setUserPage((p) => p + 1)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed font-medium transition"
+                        >
+                          <span>Next</span>
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -1334,8 +1436,9 @@ export default function AttendancePage() {
                         <p className="font-semibold text-gray-900 text-sm">{r.employee?.name}</p>
                         <p className="text-xs text-gray-500">{r.employee?.employeeCode}</p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <StatusBadge status={r.status} />
+                        <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
                         {isAdmin && (
                           <button
                             type="button"
@@ -1350,27 +1453,18 @@ export default function AttendancePage() {
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
                       <div>
-                        <span className="text-gray-400 block">First In</span>
-                        <span className="font-mono font-semibold text-gray-800">{formatTime(r.firstCheckIn)}</span>
+                        <span className="text-gray-400 block mb-1">First IN</span>
+                        <CheckInPointCell record={r} />
                       </div>
                       <div>
-                        <span className="text-gray-400 block">Last Out</span>
-                        <span className="font-mono font-semibold text-gray-800">{formatTime(r.lastCheckOut)}</span>
+                        <span className="text-gray-400 block mb-1">Last OUT</span>
+                        <CheckOutPointCell record={r} />
                       </div>
                       <div>
-                        <span className="text-gray-400 block">Worked</span>
-                        <span className="font-semibold text-gray-800">{r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}</span>
+                        <span className="text-gray-400 block mb-1">Overall</span>
+                        <OverallSummaryCell record={r} />
                       </div>
                     </div>
-                    {(r.lateMinutes > 0 || r.earlyDepartureMinutes > 0 || r.overtimeMinutes > 0 || r.hasMissingIn || r.hasMissingOut) && (
-                      <div className="flex flex-wrap gap-1.5 text-[11px]">
-                        {r.lateMinutes > 0 && <span className="px-2 py-0.5 rounded bg-red-50 text-red-700 font-semibold">+{r.lateMinutes}m late</span>}
-                        {r.earlyDepartureMinutes > 0 && <span className="px-2 py-0.5 rounded bg-orange-50 text-orange-700 font-semibold">-{r.earlyDepartureMinutes}m early</span>}
-                        {r.overtimeMinutes > 0 && <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 font-semibold">+{r.overtimeMinutes}m OT</span>}
-                        {r.hasMissingIn && <span className="px-2 py-0.5 rounded bg-red-100 text-red-700">Missing IN</span>}
-                        {r.hasMissingOut && <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-700">Missing OUT</span>}
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>
@@ -1380,7 +1474,7 @@ export default function AttendancePage() {
               <table className="min-w-full text-sm">
                 <thead className="bg-gray-50 border-b border-gray-100">
                   <tr>
-                    {['Employee', 'Status', 'First In', 'Last Out', 'Working Hours', 'Late', 'Early Out', 'Overtime', 'Issues', ...(isAdmin ? ['Edit'] : [])].map(
+                    {['Employee', 'Status', 'First IN', 'Last OUT', 'Overall', 'Remark', ...(isAdmin ? ['Edit'] : [])].map(
                       (h) => (
                         <th
                           key={h}
@@ -1402,48 +1496,17 @@ export default function AttendancePage() {
                       <td className="py-3 px-4">
                         <StatusBadge status={r.status} />
                       </td>
-                      <td className="py-3 px-4 text-gray-700 font-mono text-xs">
-                        {formatTime(r.firstCheckIn)}
-                      </td>
-                      <td className="py-3 px-4 text-gray-700 font-mono text-xs">
-                        {formatTime(r.lastCheckOut)}
-                      </td>
-                      <td className="py-3 px-4 text-gray-700">
-                        {r.workingMinutes != null ? formatMinutes(r.workingMinutes) : '—'}
+                      <td className="py-3 px-4">
+                        <CheckInPointCell record={r} />
                       </td>
                       <td className="py-3 px-4">
-                        {r.lateMinutes > 0 ? (
-                          <span className="text-red-600 font-medium">+{r.lateMinutes}m</span>
-                        ) : (
-                          '—'
-                        )}
+                        <CheckOutPointCell record={r} />
                       </td>
                       <td className="py-3 px-4">
-                        {r.earlyDepartureMinutes > 0 ? (
-                          <span className="text-orange-600 font-medium">-{r.earlyDepartureMinutes}m</span>
-                        ) : (
-                          '—'
-                        )}
+                        <OverallSummaryCell record={r} />
                       </td>
                       <td className="py-3 px-4">
-                        {r.overtimeMinutes > 0 ? (
-                          <span className="text-purple-600 font-medium">+{r.overtimeMinutes}m</span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-xs">
-                        {r.hasMissingIn && (
-                          <span className="inline-block bg-red-50 text-red-600 px-1.5 py-0.5 rounded mr-1">
-                            Missing IN
-                          </span>
-                        )}
-                        {r.hasMissingOut && (
-                          <span className="inline-block bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded">
-                            Missing OUT
-                          </span>
-                        )}
-                        {!r.hasMissingIn && !r.hasMissingOut && <span className="text-gray-400">—</span>}
+                        <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
                       </td>
                       {isAdmin && (
                         <td className="py-3 px-4">
@@ -1990,6 +2053,18 @@ export default function AttendancePage() {
           void refetchUserRecords();
           void refetchUserEvents();
           void refetchEvents();
+          void refetchMobileHome();
+        }}
+      />
+
+      <AttendanceRemarkModal
+        record={remarkRecord}
+        canEdit={isAdmin}
+        employeeFallback={activeEmployee}
+        onClose={() => setRemarkRecord(null)}
+        onSuccess={() => {
+          void refetchDaily();
+          void refetchUserRecords();
           void refetchMobileHome();
         }}
       />

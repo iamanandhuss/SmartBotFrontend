@@ -72,10 +72,36 @@ function createApiClient(): AxiosInstance {
 
 export const apiClient = createApiClient();
 
+export interface PaginationMeta {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
+
 // Helper to extract data from ApiResponse wrapper
 export async function apiGet<T>(url: string, params?: Record<string, unknown>): Promise<T> {
   const { data } = await apiClient.get(url, { params });
   return data.data as T;
+}
+
+export async function apiGetPaginated<T>(
+  url: string,
+  params?: Record<string, unknown>
+): Promise<{ data: T[]; pagination: PaginationMeta }> {
+  const { data } = await apiClient.get(url, { params });
+  const items = (data.data ?? []) as T[];
+  const pagination: PaginationMeta = data.meta?.pagination ?? {
+    total: items.length,
+    page: 1,
+    limit: items.length || 15,
+    totalPages: 1,
+    hasNext: false,
+    hasPrev: false,
+  };
+  return { data: items, pagination };
 }
 
 export async function apiPost<T>(url: string, body?: unknown): Promise<T> {

@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from './api.client';
+import { apiGet, apiGetPaginated, apiPost, apiPatch, apiPut, apiDelete, PaginationMeta } from './api.client';
 import { DashboardSummary, AttendanceRecord, AttendanceEvent } from '../types';
 
 export const attendanceService = {
@@ -10,8 +10,14 @@ export const attendanceService = {
 
   getEmployeeHistory: (
     employeeId: string,
-    params?: { startDate?: string; endDate?: string; page?: number; limit?: number }
+    params?: { startDate?: string; endDate?: string; page?: number; limit?: number; includeFuture?: boolean }
   ) => apiGet<AttendanceRecord[]>(`/attendance/employee/${employeeId}`, params),
+
+  getEmployeeHistoryPaginated: (
+    employeeId: string,
+    params?: { startDate?: string; endDate?: string; page?: number; limit?: number; includeFuture?: boolean }
+  ): Promise<{ data: AttendanceRecord[]; pagination: PaginationMeta }> =>
+    apiGetPaginated<AttendanceRecord>(`/attendance/employee/${employeeId}`, params),
 
   getEmployeeEvents: (employeeId: string, date?: string) =>
     apiGet<AttendanceEvent[]>(`/attendance/events/${employeeId}`, date ? { date } : {}),
@@ -99,6 +105,9 @@ export const attendanceService = {
       note?: string | null;
     }
   ) => apiPatch<AttendanceRecord>(`/attendance/records/${id}`, data),
+
+  updateAttendanceRemark: (id: string, note: string | null) =>
+    apiPatch<AttendanceRecord>(`/attendance/records/${id}`, { note }),
 
   upsertAttendanceRecord: (data: {
     employeeId: string;

@@ -114,6 +114,15 @@ export interface AttendanceRecord {
   hasMissingIn: boolean;
   hasMissingOut: boolean;
   note?: string;
+  scheduledInTime?: string | null;
+  scheduledOutTime?: string | null;
+  isWorkday?: boolean;
+  earlyInMinutes?: number;
+  inStatus?: 'EARLY' | 'LATE' | 'ON_TIME' | null;
+  lateOutMinutes?: number;
+  outStatus?: 'EARLY' | 'OVERTIME' | 'ON_TIME' | null;
+  overallNetMinutes?: number | null;
+  overallLabel?: string;
   employee?: Pick<Employee, 'id' | 'name' | 'employeeCode' | 'department'>;
 }
 
