@@ -52,6 +52,7 @@ import {
   RemarkButton,
 } from '../../components/AttendanceMetricCells';
 import { MobilePunchCard } from '../../components/MobilePunchCard';
+import { resolveEndpointMetrics } from '../../utils/attendanceMetrics';
 
 type TabType = 'daily' | 'user-wise' | 'presence' | 'regularizations' | 'leaves' | 'events' | 'messages';
 
@@ -286,11 +287,15 @@ export default function AttendancePage() {
       if (r.status === 'LEAVE' || r.status === 'PERMISSION') leaveCount++;
       if (r.status === 'ABSENT') absentCount++;
       if (r.workingMinutes) totalWorkingMinutes += r.workingMinutes;
-      if (r.lateMinutes > 0) {
+      const metrics = resolveEndpointMetrics(r, activeEmployee?.workSchedules);
+      if (metrics.inStatus === 'LATE' && metrics.lateInMinutes > 0) {
+        totalLateMinutes += metrics.lateInMinutes;
+        lateOccurrences++;
+      } else if (r.lateMinutes > 0) {
         totalLateMinutes += r.lateMinutes;
         lateOccurrences++;
       }
-      const ot = r.lateOutMinutes ?? r.overtimeMinutes ?? 0;
+      const ot = metrics.lateOutMinutes > 0 ? metrics.lateOutMinutes : r.overtimeMinutes ?? 0;
       if (ot > 0) {
         totalOvertimeMinutes += ot;
       }
@@ -310,7 +315,7 @@ export default function AttendancePage() {
       lateOccurrences,
       totalOvertimeMinutes,
     };
-  }, [userRecordList]);
+  }, [userRecordList, activeEmployee?.workSchedules]);
 
   // Extract regular schedule summary for selected user
   const regularScheduleSummary = useMemo(() => {
@@ -861,15 +866,15 @@ export default function AttendancePage() {
                         <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
                           <div>
                             <span className="text-gray-400 block mb-1">First IN</span>
-                            <CheckInPointCell record={r} />
+                            <CheckInPointCell record={r} schedules={activeEmployee?.workSchedules} />
                           </div>
                           <div>
                             <span className="text-gray-400 block mb-1">Last OUT</span>
-                            <CheckOutPointCell record={r} />
+                            <CheckOutPointCell record={r} schedules={activeEmployee?.workSchedules} />
                           </div>
                           <div>
                             <span className="text-gray-400 block mb-1">Overall</span>
-                            <OverallSummaryCell record={r} />
+                            <OverallSummaryCell record={r} schedules={activeEmployee?.workSchedules} />
                           </div>
                         </div>
                       </div>
@@ -916,13 +921,13 @@ export default function AttendancePage() {
                             <StatusBadge status={r.status} />
                           </td>
                           <td className="py-3 px-4">
-                            <CheckInPointCell record={r} />
+                            <CheckInPointCell record={r} schedules={activeEmployee?.workSchedules} />
                           </td>
                           <td className="py-3 px-4">
-                            <CheckOutPointCell record={r} />
+                            <CheckOutPointCell record={r} schedules={activeEmployee?.workSchedules} />
                           </td>
                           <td className="py-3 px-4">
-                            <OverallSummaryCell record={r} />
+                            <OverallSummaryCell record={r} schedules={activeEmployee?.workSchedules} />
                           </td>
                           <td className="py-3 px-4">
                             <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
@@ -1429,44 +1434,49 @@ export default function AttendancePage() {
             <>
               {/* Mobile Daily Cards (< md) */}
               <div className="md:hidden divide-y divide-gray-100">
-                {recordList.map((r: any) => (
-                  <div key={r.id} className="p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold text-gray-900 text-sm">{r.employee?.name}</p>
-                        <p className="text-xs text-gray-500">{r.employee?.employeeCode}</p>
+                {recordList.map((r: any) => {
+                  const empSchedules =
+                    employees.find((e) => e.id === r.employeeId)?.workSchedules ??
+                    activeEmployee?.workSchedules;
+                  return (
+                    <div key={r.id} className="p-4 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-semibold text-gray-900 text-sm">{r.employee?.name}</p>
+                          <p className="text-xs text-gray-500">{r.employee?.employeeCode}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <StatusBadge status={r.status} />
+                          <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingRecord(r)}
+                              className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 transition"
+                              aria-label={`Edit attendance for ${r.employee?.name}`}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <StatusBadge status={r.status} />
-                        <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => setEditingRecord(r)}
-                            className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-300 transition"
-                            aria-label={`Edit attendance for ${r.employee?.name}`}
-                          >
-                            <Pencil size={13} />
-                          </button>
-                        )}
+                      <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
+                        <div>
+                          <span className="text-gray-400 block mb-1">First IN</span>
+                          <CheckInPointCell record={r} schedules={empSchedules} />
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block mb-1">Last OUT</span>
+                          <CheckOutPointCell record={r} schedules={empSchedules} />
+                        </div>
+                        <div>
+                          <span className="text-gray-400 block mb-1">Overall</span>
+                          <OverallSummaryCell record={r} schedules={empSchedules} />
+                        </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-xs bg-gray-50 p-2.5 rounded-lg">
-                      <div>
-                        <span className="text-gray-400 block mb-1">First IN</span>
-                        <CheckInPointCell record={r} />
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block mb-1">Last OUT</span>
-                        <CheckOutPointCell record={r} />
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block mb-1">Overall</span>
-                        <OverallSummaryCell record={r} />
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Desktop Table (>= md) */}
@@ -1487,41 +1497,46 @@ export default function AttendancePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {recordList.map((r: any) => (
-                    <tr key={r.id} className="hover:bg-gray-50">
-                      <td className="py-3 px-4">
-                        <div className="font-medium text-gray-900">{r.employee?.name}</div>
-                        <div className="text-xs text-gray-400">{r.employee?.employeeCode}</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <StatusBadge status={r.status} />
-                      </td>
-                      <td className="py-3 px-4">
-                        <CheckInPointCell record={r} />
-                      </td>
-                      <td className="py-3 px-4">
-                        <CheckOutPointCell record={r} />
-                      </td>
-                      <td className="py-3 px-4">
-                        <OverallSummaryCell record={r} />
-                      </td>
-                      <td className="py-3 px-4">
-                        <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
-                      </td>
-                      {isAdmin && (
+                  {recordList.map((r: any) => {
+                    const empSchedules =
+                      employees.find((e) => e.id === r.employeeId)?.workSchedules ??
+                      activeEmployee?.workSchedules;
+                    return (
+                      <tr key={r.id} className="hover:bg-gray-50">
                         <td className="py-3 px-4">
-                          <button
-                            type="button"
-                            onClick={() => setEditingRecord(r)}
-                            className="px-2.5 py-1 rounded-lg border border-gray-200 hover:border-brand-300 hover:bg-brand-50 text-xs font-semibold text-gray-700 hover:text-brand-700 inline-flex items-center gap-1 transition"
-                          >
-                            <Pencil size={12} />
-                            <span>Edit</span>
-                          </button>
+                          <div className="font-medium text-gray-900">{r.employee?.name}</div>
+                          <div className="text-xs text-gray-400">{r.employee?.employeeCode}</div>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td className="py-3 px-4">
+                          <StatusBadge status={r.status} />
+                        </td>
+                        <td className="py-3 px-4">
+                          <CheckInPointCell record={r} schedules={empSchedules} />
+                        </td>
+                        <td className="py-3 px-4">
+                          <CheckOutPointCell record={r} schedules={empSchedules} />
+                        </td>
+                        <td className="py-3 px-4">
+                          <OverallSummaryCell record={r} schedules={empSchedules} />
+                        </td>
+                        <td className="py-3 px-4">
+                          <RemarkButton record={r} canEdit={isAdmin} onClick={() => setRemarkRecord(r)} />
+                        </td>
+                        {isAdmin && (
+                          <td className="py-3 px-4">
+                            <button
+                              type="button"
+                              onClick={() => setEditingRecord(r)}
+                              className="px-2.5 py-1 rounded-lg border border-gray-200 hover:border-brand-300 hover:bg-brand-50 text-xs font-semibold text-gray-700 hover:text-brand-700 inline-flex items-center gap-1 transition"
+                            >
+                              <Pencil size={12} />
+                              <span>Edit</span>
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
               </div>

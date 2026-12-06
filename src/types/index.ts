@@ -118,12 +118,16 @@ export interface AttendanceRecord {
   scheduledOutTime?: string | null;
   isWorkday?: boolean;
   earlyInMinutes?: number;
+  lateInMinutes?: number;
   inStatus?: 'EARLY' | 'LATE' | 'ON_TIME' | null;
   lateOutMinutes?: number;
+  earlyOutMinutes?: number;
   outStatus?: 'EARLY' | 'OVERTIME' | 'ON_TIME' | null;
   overallNetMinutes?: number | null;
   overallLabel?: string;
-  employee?: Pick<Employee, 'id' | 'name' | 'employeeCode' | 'department'>;
+  employee?: Pick<Employee, 'id' | 'name' | 'employeeCode' | 'department'> & {
+    workSchedules?: WorkSchedule[];
+  };
 }
 
 export interface DashboardSummary {

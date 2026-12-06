@@ -1,8 +1,17 @@
-import { AttendanceRecord } from '../types';
+import { AttendanceRecord, WorkSchedule } from '../types';
+import { resolveEndpointMetrics } from '../utils/attendanceMetrics';
 import { formatMinutes, formatTime } from '../utils/format';
 import { SpeechBubbleIcon } from './ui/SpeechBubbleIcon';
 
-export function CheckInPointCell({ record }: { record: AttendanceRecord }) {
+export function CheckInPointCell({
+  record,
+  schedules,
+}: {
+  record: AttendanceRecord;
+  schedules?: WorkSchedule[];
+}) {
+  const metrics = resolveEndpointMetrics(record, schedules);
+
   return (
     <div className="space-y-1">
       <div className="font-mono text-xs font-semibold text-gray-800">
@@ -14,18 +23,18 @@ export function CheckInPointCell({ record }: { record: AttendanceRecord }) {
           '—'
         )}
       </div>
-      {record.inStatus === 'LATE' && record.lateMinutes > 0 && (
-        <span className="inline-block px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-semibold">
-          +{record.lateMinutes}m Late
+      {metrics.inStatus === 'LATE' && metrics.lateInMinutes > 0 && (
+        <span className="inline-block px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-semibold whitespace-nowrap">
+          +{formatMinutes(metrics.lateInMinutes)} Late
         </span>
       )}
-      {record.inStatus === 'EARLY' && (record.earlyInMinutes ?? 0) > 0 && (
-        <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
-          -{record.earlyInMinutes}m Early
+      {metrics.inStatus === 'EARLY' && metrics.earlyInMinutes > 0 && (
+        <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold whitespace-nowrap">
+          +{formatMinutes(metrics.earlyInMinutes)} Early
         </span>
       )}
-      {record.inStatus === 'ON_TIME' && (
-        <span className="inline-block px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[10px] font-medium">
+      {metrics.inStatus === 'ON_TIME' && (
+        <span className="inline-block px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[10px] font-medium whitespace-nowrap">
           On Time
         </span>
       )}
@@ -33,7 +42,15 @@ export function CheckInPointCell({ record }: { record: AttendanceRecord }) {
   );
 }
 
-export function CheckOutPointCell({ record }: { record: AttendanceRecord }) {
+export function CheckOutPointCell({
+  record,
+  schedules,
+}: {
+  record: AttendanceRecord;
+  schedules?: WorkSchedule[];
+}) {
+  const metrics = resolveEndpointMetrics(record, schedules);
+
   return (
     <div className="space-y-1">
       <div className="font-mono text-xs font-semibold text-gray-800">
@@ -45,18 +62,18 @@ export function CheckOutPointCell({ record }: { record: AttendanceRecord }) {
           '—'
         )}
       </div>
-      {record.outStatus === 'EARLY' && record.earlyDepartureMinutes > 0 && (
-        <span className="inline-block px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 text-[10px] font-semibold">
-          -{record.earlyDepartureMinutes}m Early
+      {metrics.outStatus === 'EARLY' && metrics.earlyOutMinutes > 0 && (
+        <span className="inline-block px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 text-[10px] font-semibold whitespace-nowrap">
+          -{formatMinutes(metrics.earlyOutMinutes)} Early Out
         </span>
       )}
-      {record.outStatus === 'OVERTIME' && (record.lateOutMinutes ?? 0) > 0 && (
-        <span className="inline-block px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold">
-          +{record.lateOutMinutes}m Overtime
+      {metrics.outStatus === 'OVERTIME' && metrics.lateOutMinutes > 0 && (
+        <span className="inline-block px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold whitespace-nowrap">
+          +{formatMinutes(metrics.lateOutMinutes)} Overtime
         </span>
       )}
-      {record.outStatus === 'ON_TIME' && (
-        <span className="inline-block px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[10px] font-medium">
+      {metrics.outStatus === 'ON_TIME' && (
+        <span className="inline-block px-1.5 py-0.5 rounded bg-green-50 text-green-700 text-[10px] font-medium whitespace-nowrap">
           On Time
         </span>
       )}
@@ -64,8 +81,15 @@ export function CheckOutPointCell({ record }: { record: AttendanceRecord }) {
   );
 }
 
-export function OverallSummaryCell({ record }: { record: AttendanceRecord }) {
-  const label = record.overallLabel || record.status;
+export function OverallSummaryCell({
+  record,
+  schedules,
+}: {
+  record: AttendanceRecord;
+  schedules?: WorkSchedule[];
+}) {
+  const metrics = resolveEndpointMetrics(record, schedules);
+  const label = metrics.overallLabel || record.status;
   let badgeClass = 'bg-gray-100 text-gray-600';
 
   if (label.startsWith('Extra') || label.startsWith('Off-Day Extra')) {
