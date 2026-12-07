@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { format } from 'date-fns';
-import { CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
+import { CheckCircle, XCircle, AlertTriangle, RefreshCw } from 'lucide-react';
 import { apiGet, apiPost } from '../../services/api.client';
 import { AiReviewItem, AttendanceEventType } from '../../types';
 import { Employee } from '../../types';
@@ -57,13 +57,40 @@ export default function AdminReviewPage() {
     onError: () => toast.error('Failed to reject'),
   });
 
+  const reprocessMutation = useMutation({
+    mutationFn: () =>
+      apiPost<{ checked: number; resolved: number; remaining: number }>('/admin-review/reprocess-pending'),
+    onSuccess: (res) => {
+      if (res.resolved > 0) {
+        toast.success(`Resolved ${res.resolved} of ${res.checked} pending item(s)`);
+      } else {
+        toast(`No additional items could be auto-resolved (${res.remaining} pending)`);
+      }
+      qc.invalidateQueries({ queryKey: ['admin-review'] });
+      qc.invalidateQueries({ queryKey: ['attendance-daily'] });
+      qc.invalidateQueries({ queryKey: ['attendance-employee'] });
+    },
+    onError: () => toast.error('Failed to re-parse pending items'),
+  });
+
   const reviewList = (items as unknown as AiReviewItem[]) ?? [];
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">AI Review Queue</h1>
-        <p className="text-sm text-gray-500">Review low-confidence AI attendance parses</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">AI Review Queue</h1>
+          <p className="text-sm text-gray-500">Review low-confidence AI attendance parses</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => reprocessMutation.mutate()}
+          disabled={reprocessMutation.isPending}
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50 text-xs font-semibold shadow-sm transition self-start sm:self-auto"
+        >
+          <RefreshCw size={14} className={reprocessMutation.isPending ? 'animate-spin' : ''} />
+          <span>{reprocessMutation.isPending ? 'Re-parsing...' : 'Re-parse Pending'}</span>
+        </button>
       </div>
 
       {/* Filter */}
